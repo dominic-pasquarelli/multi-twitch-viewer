@@ -65,7 +65,14 @@ export function useHotkeys(): void {
       }
 
       const scale = view.view.layout.mainScale;
+      const multi = view.view.layout.mode === 'multi-focus';
       const step = (delta: number) => {
+        // Multi focus: every focused stream grows or shrinks together.
+        if (multi) {
+          const base = view.view.layout.multiScale ?? 0.5;
+          view.setMultiScale(Math.min(1, Math.max(0, Math.round((base + delta * 2) * 20) / 20)));
+          return;
+        }
         const base = scale === 'auto' ? 0.75 : scale;
         view.setMainScale(
           Math.min(1, Math.max(MIN_MAIN_SCALE, Math.round((base + delta) * 20) / 20)),
@@ -88,7 +95,7 @@ export function useHotkeys(): void {
         l: () => view.setLayoutMode(view.view.layout.mode === 'grid' ? 'focus' : 'grid'),
         '[': () => step(-0.05),
         ']': () => step(0.05),
-        '\\': () => view.setMainScale('auto'),
+        '\\': () => (multi ? view.setMultiScale('auto') : view.setMainScale('auto')),
         '/': () => ui.requestAddBoxFocus(),
         b: () =>
           ui.fullscreen

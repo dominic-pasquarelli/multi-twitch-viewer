@@ -31,6 +31,12 @@ export interface ViewState {
     /** Up to three large streams in multi-focus mode; absent in older saves. */
     focused?: string[];
     mainScale: MainScale;
+    /**
+     * Multi focus: size of the large streams, all equal, from 0 (as large as
+     * the other streams) to 1 (as large as they fit with the others visible).
+     * Absent = automatic balance against the other streams.
+     */
+    multiScale?: number;
   };
   audio: {
     mode: AudioMode;

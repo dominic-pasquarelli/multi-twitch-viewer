@@ -137,10 +137,14 @@ export function computeGroupedLayout(
   return best;
 }
 
-/** Equal-size focus tiles, including label space, centered in the available region. */
-function equalFocusGrid(count: number, size: Size, options: LayoutOptions, label: number): Rect[] {
-  if (!count) return [];
-  let best: Rect[] = [];
+/** The column count giving the widest equal focus tiles that fit in `size`. */
+function fitFocusGrid(
+  count: number,
+  size: Size,
+  options: LayoutOptions,
+  label: number,
+): { cols: number; width: number } {
+  let best = { cols: 1, width: -1 };
   for (let cols = 1; cols <= count; cols++) {
     const rows = Math.ceil(count / cols);
     const width = Math.max(
@@ -150,31 +154,98 @@ function equalFocusGrid(count: number, size: Size, options: LayoutOptions, label
         ((size.height - (rows - 1) * options.gap) / rows - label) * options.aspect,
       ),
     );
-    if (best.length && width <= best[0]!.width) continue;
-    const height = width / options.aspect;
-    best = Array.from({ length: count }, (_, i) => {
-      const row = Math.floor(i / cols);
-      const rowCount = Math.min(cols, count - row * cols);
-      return {
-        x:
-          (size.width - rowCount * width - (rowCount - 1) * options.gap) / 2 +
-          (i % cols) * (width + options.gap),
-        y:
-          (size.height - rows * (height + label) - (rows - 1) * options.gap) / 2 +
-          row * (height + label + options.gap) +
-          label,
-        width,
-        height,
-      };
+    if (width > best.width) best = { cols, width };
+  }
+  return best;
+}
+
+/** `count` equal tiles of `width` in `cols` columns, centered in `area` (labels above each). */
+function placeFocusGrid(
+  count: number,
+  cols: number,
+  width: number,
+  area: Rect,
+  options: LayoutOptions,
+  label: number,
+): Rect[] {
+  const rows = Math.ceil(count / cols);
+  const height = width / options.aspect;
+  return Array.from({ length: count }, (_, i) => {
+    const row = Math.floor(i / cols);
+    const rowCount = Math.min(cols, count - row * cols);
+    const x =
+      area.x +
+      (area.width - rowCount * width - (rowCount - 1) * options.gap) / 2 +
+      (i % cols) * (width + options.gap);
+    const y =
+      area.y +
+      (area.height - rows * (height + label) - (rows - 1) * options.gap) / 2 +
+      row * (height + label + options.gap) +
+      label;
+    return {
+      x: Math.round(x),
+      y: Math.round(y),
+      width: Math.floor(width),
+      height: Math.floor(Math.floor(width) / options.aspect),
+    };
+  });
+}
+
+/** Equal-size focus tiles, including label space, centered in the available region. */
+function equalFocusGrid(count: number, size: Size, options: LayoutOptions, label: number): Rect[] {
+  if (!count) return [];
+  const { cols, width } = fitFocusGrid(count, size, options, label);
+  return placeFocusGrid(count, cols, width, { x: 0, y: 0, ...size }, options, label);
+}
+
+/**
+ * Puts the large streams and the clustered others together. Others are
+ * shrunk inside their slots so none looks as large as a focused stream.
+ */
+function assembleMultiFocus(
+  focused: string[],
+  heroes: Rect[],
+  clusters: GroupedLayout,
+  region: Rect,
+  sections: StreamSection[],
+  label: number,
+  maxSmallWidth: number,
+  options: LayoutOptions,
+): GroupedLayout | null {
+  const tiles = new Map(focused.map((c, i) => [c, heroes[i]!]));
+  for (const [c, r] of clusters.tiles) {
+    const width = Math.floor(Math.min(r.width, maxSmallWidth, r.height * options.aspect));
+    const height = Math.floor(width / options.aspect);
+    tiles.set(c, {
+      x: region.x + r.x + (r.width - width) / 2,
+      y: region.y + r.y + (r.height - height) / 2,
+      width,
+      height,
     });
   }
-  return best.map((r) => ({
-    ...r,
-    x: Math.round(r.x),
-    y: Math.round(r.y),
-    width: Math.floor(r.width),
-    height: Math.floor(Math.floor(r.width) / options.aspect),
-  }));
+  if ([...tiles.values()].some((r) => r.width <= 0 || r.height <= 0)) return null;
+  const order = [...focused, ...clusters.order];
+  return {
+    focuses: label
+      ? focused.map((channel, i) => {
+          const group = sections.find((s) => s.channels.includes(channel))!;
+          const r = heroes[i]!;
+          return {
+            channel,
+            groupId: group.id,
+            groupName: group.name,
+            rect: { ...r, y: r.y - label, height: r.height + label },
+          };
+        })
+      : [],
+    sections: clusters.sections.map((s) => ({
+      ...s,
+      rect: { ...s.rect, x: s.rect.x + region.x, y: s.rect.y + region.y },
+    })),
+    tiles,
+    order,
+    rects: order.map((c) => tiles.get(c)!),
+  };
 }
 
 /** Two or three peers share the main region; the other groups remain smaller grids. */
@@ -192,6 +263,20 @@ function computeMultiFocus(
     .map((s) => ({ ...s, channels: s.channels.filter((c) => !focused.includes(c)) }))
     .filter((s) => s.channels.length);
   const label = view.groups?.length ? SECTION_LABEL_HEIGHT : 0;
+  const scale = view.layout.multiScale;
+  if (typeof scale === 'number') {
+    const sized = computeSizedMultiFocus(
+      focused,
+      remaining,
+      sections,
+      size,
+      options,
+      label,
+      scale,
+      gridView,
+    );
+    if (sized) return sized;
+  }
   let best: GroupedLayout | null = null;
   let bestScore = -Infinity;
   for (const below of [false, true]) {
@@ -217,52 +302,156 @@ function computeMultiFocus(
       if (heroes.some((r) => r.width <= 0 || r.height <= 0)) continue;
       const clusters = computeGroupedLayout(gridView, remaining, region, options);
       if (clusters.tiles.size !== shown.length - focused.length) continue;
-      const tiles = new Map(focused.map((c, i) => [c, heroes[i]!]));
-      const maxSmallWidth = heroes[0]!.width / 1.5;
-      for (const [c, r] of clusters.tiles) {
-        const width = Math.floor(Math.min(r.width, maxSmallWidth, r.height * options.aspect));
-        const height = Math.floor(width / options.aspect);
-        tiles.set(c, {
-          x: region.x + r.x + (r.width - width) / 2,
-          y: region.y + r.y + (r.height - height) / 2,
-          width,
-          height,
-        });
-      }
-      if ([...tiles.values()].some((r) => r.width <= 0 || r.height <= 0)) continue;
+      const layout = assembleMultiFocus(
+        focused,
+        heroes,
+        clusters,
+        region,
+        sections,
+        label,
+        heroes[0]!.width / 1.5,
+        options,
+      );
+      if (!layout) continue;
       const mainArea = heroes[0]!.width * heroes[0]!.height;
       const smallAreas = clusters.order.map((c) => {
-        const r = tiles.get(c)!;
+        const r = layout.tiles.get(c)!;
         return r.width * r.height;
       });
       const score = mainArea ** 2 * (smallAreas.length ? Math.min(...smallAreas) : 1);
       if (score <= bestScore) continue;
       bestScore = score;
-      const order = [...focused, ...clusters.order];
-      best = {
-        focuses: label
-          ? focused.map((channel, i) => {
-              const group = sections.find((s) => s.channels.includes(channel))!;
-              const r = heroes[i]!;
-              return {
-                channel,
-                groupId: group.id,
-                groupName: group.name,
-                rect: { ...r, y: r.y - label, height: r.height + label },
-              };
-            })
-          : [],
-        sections: clusters.sections.map((s) => ({
-          ...s,
-          rect: { ...s.rect, x: s.rect.x + region.x, y: s.rect.y + region.y },
-        })),
-        tiles,
-        order,
-        rects: order.map((c) => tiles.get(c)!),
-      };
+      best = layout;
     }
   }
   return best ?? computeGroupedLayout(gridView, sections, size, options);
+}
+
+/**
+ * Multi focus at a chosen size. Every large stream is the same width; `t`
+ * runs from 0, as small as the largest other stream (they never get smaller
+ * than the rest), to 1, as large as they can be with every other stream still
+ * visible. The focused block sits beside or above the others in whichever
+ * arrangement leaves them the most room. Null if no arrangement fits.
+ */
+function computeSizedMultiFocus(
+  focused: string[],
+  remaining: StreamSection[],
+  sections: StreamSection[],
+  size: Size,
+  options: LayoutOptions,
+  label: number,
+  t: number,
+  gridView: ViewState,
+): GroupedLayout | null {
+  const count = focused.length;
+  const others = remaining.reduce((n, s) => n + s.channels.length, 0);
+  const { gap, aspect } = options;
+  const largest = fitFocusGrid(count, size, options, label).width;
+  if (largest <= 0) return null;
+
+  /** The best arrangement with focused streams exactly `width` wide. */
+  const arrangeAt = (width: number): { layout: GroupedLayout; natural: number } | null => {
+    let best: { layout: GroupedLayout; natural: number } | null = null;
+    let bestScore = { min: -Infinity, total: -Infinity };
+    for (const below of [false, true]) {
+      for (let cols = 1; cols <= count; cols++) {
+        const rows = Math.ceil(count / cols);
+        const blockWidth = cols * width + (cols - 1) * gap;
+        const blockHeight = rows * (width / aspect + label) + (rows - 1) * gap;
+        if (blockWidth > size.width + 0.5 || blockHeight > size.height + 0.5) continue;
+        const whole = { x: 0, y: 0, ...size };
+        if (!others) {
+          const heroes = placeFocusGrid(count, cols, width, whole, options, label);
+          const none = { sections: [], tiles: new Map(), order: [], rects: [] };
+          const layout = assembleMultiFocus(
+            focused,
+            heroes,
+            none,
+            whole,
+            sections,
+            label,
+            0,
+            options,
+          );
+          return layout && { layout, natural: 0 };
+        }
+        const block = below
+          ? { x: 0, y: 0, width: size.width, height: blockHeight }
+          : { x: 0, y: 0, width: blockWidth, height: size.height };
+        const region = below
+          ? {
+              x: 0,
+              y: blockHeight + gap,
+              width: size.width,
+              height: size.height - blockHeight - gap,
+            }
+          : {
+              x: blockWidth + gap,
+              y: 0,
+              width: size.width - blockWidth - gap,
+              height: size.height,
+            };
+        if (region.width <= 0 || region.height <= label) continue;
+        const heroes = placeFocusGrid(count, cols, width, block, options, label);
+        const clusters = computeGroupedLayout(gridView, remaining, region, options);
+        if (clusters.tiles.size !== others) continue;
+        // Never larger than a focused stream (that is where t = 0 stops).
+        const layout = assembleMultiFocus(
+          focused,
+          heroes,
+          clusters,
+          region,
+          sections,
+          label,
+          heroes[0]!.width,
+          options,
+        );
+        if (!layout) continue;
+        const areas = clusters.order.map((c) => {
+          const r = layout.tiles.get(c)!;
+          return r.width * r.height;
+        });
+        const next = { min: Math.min(...areas), total: areas.reduce((a, b) => a + b, 0) };
+        if (
+          next.min > bestScore.min * 1.001 ||
+          (next.min >= bestScore.min * 0.999 && next.total > bestScore.total)
+        ) {
+          const natural = Math.max(
+            ...[...clusters.tiles.values()].map((r) => Math.min(r.width, r.height * aspect)),
+          );
+          best = { layout, natural };
+          bestScore = next;
+        }
+      }
+    }
+    return best;
+  };
+
+  // Scan sizes from the largest down to find the usable range.
+  const floor = largest * 0.1;
+  const steps = 30;
+  let max: number | null = null;
+  let min: number | null = null;
+  for (let i = 0; i <= steps; i++) {
+    const width = largest * (floor / largest) ** (i / steps);
+    const fit = arrangeAt(width);
+    if (!fit) {
+      if (max !== null) break;
+      continue;
+    }
+    max ??= width;
+    if (fit.natural > width) break; // the others would now be larger
+    min = width;
+  }
+  if (max === null) return null;
+  if (!others) min = largest * MIN_MAIN_SCALE;
+  const target = (min ?? max) + (max - (min ?? max)) * Math.min(1, Math.max(0, t));
+  for (let width = target; width <= max + 0.5; width *= 1.02) {
+    const fit = arrangeAt(width);
+    if (fit) return fit.layout;
+  }
+  return arrangeAt(max)?.layout ?? null;
 }
 
 /** One main video, with intact labeled group grids beside or beneath it. */

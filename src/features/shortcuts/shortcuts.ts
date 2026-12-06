@@ -9,8 +9,11 @@ export const SHORTCUTS: { keys: string; description: string }[] = [
   },
   { keys: '↑  ↓', description: 'Volume of the stream you are hearing (or scroll over its bar)' },
   { keys: 'L', description: 'Switch between grid and focus layout' },
-  { keys: '[  ]', description: 'Focus layout: main stream smaller / bigger' },
-  { keys: '\\', description: 'Focus layout: automatic main size' },
+  {
+    keys: '[  ]',
+    description: 'Focus: main stream smaller / bigger · Multi focus: focused streams, together',
+  },
+  { keys: '\\', description: 'Focus / Multi focus: automatic size' },
   { keys: '/', description: 'Add channels' },
   {
     keys: 'B',

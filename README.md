@@ -15,6 +15,10 @@ channels are live, and watch several streams at once with layouts that actually 
     the selected mix (50% each for two, 33% each for three; relative to the master in Consistent
     volume mode). These are volume settings, not automatic loudness normalization. Existing audio
     buttons still let you change what you hear. Mute all stays muted when the selection changes.
+    The **Focused streams size** slider in the top bar (or `[` / `]`, `\` for **Auto**) scales the
+    selected streams up or down together; they always stay the same size as each other. At the
+    lowest setting they match the other streams; at the highest they're as large as fits with the
+    others still visible. **Auto** keeps the original balance.
     Focus choices survive session/preset saves and share links. All selected streams receive main
     video quality and stay protected during bandwidth recovery, even when individually muted.
   - **Grid** picks the arrangement with the biggest videos. For example, 5 streams become

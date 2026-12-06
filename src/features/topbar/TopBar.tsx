@@ -62,6 +62,7 @@ export function TopBar() {
   const { user, status } = useAuth();
   const mode = view.layout.mode;
   const scale = view.layout.mainScale;
+  const multiScale = view.layout.multiScale;
   const muted = playback.audio.active.length === 0 && (!musicEnabled || musicMuted);
   const stopped = useUi(
     (s) =>
@@ -127,6 +128,30 @@ export function TopBar() {
               aria-pressed={scale === 'auto'}
               title="Auto: the small streams line up with the main one, beside or below it (\ key)"
               onClick={() => store.setMainScale('auto')}
+            >
+              Auto
+            </button>
+          </label>
+        )}
+        {mode === 'multi-focus' && (
+          <label
+            className={styles.scale}
+            title="Size of the focused streams, all kept the same: from as large as the others to as large as they fit ([ and ] keys)"
+          >
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={multiScale === undefined ? 50 : Math.round(multiScale * 100)}
+              onChange={(e) => store.setMultiScale(Number(e.target.value) / 100)}
+              aria-label="Focused streams size"
+              data-testid="multi-scale"
+            />
+            <button
+              className={styles.seg}
+              aria-pressed={multiScale === undefined}
+              title="Auto: balance the focused streams against the others (\ key)"
+              onClick={() => store.setMultiScale('auto')}
             >
               Auto
             </button>

@@ -178,7 +178,10 @@ Behaviour notes:
 - **Multi focus is a set of at most three streams.** `layout.focused` is optional for compatibility
   with existing sessions/presets. View operations sanitize it, preserve selection through slot
   replacement/swaps, and prune closed channels. `computeGroupedLayout` gives selected streams
-  equal primary rectangles and lays out the remaining labeled group grids separately. Players
+  equal primary rectangles and lays out the remaining labeled group grids separately. Optional
+  `layout.multiScale` (0–1, absent = automatic balance) sizes them together: 0 makes them as
+  large as the other streams, 1 as large as fits with the others still shown; the focused
+  streams always share one size and never get smaller than the others. Players
   stay in the same DOM order. The same visible selection controls primary quality and recovery
   protection. Changing the focus selection starts Mix with only those channels; silence is preserved.
   Volume sliders reuse per-channel/balance preferences; single-main volume priority applies only

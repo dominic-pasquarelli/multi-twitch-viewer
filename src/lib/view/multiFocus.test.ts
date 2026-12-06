@@ -7,6 +7,7 @@ import {
   replaceChannel,
   setFocusedChannels,
   setLayoutMode,
+  setMultiScale,
   slotOrder,
   swapChannels,
   toggleFocusedChannel,
@@ -70,5 +71,28 @@ describe('multi-focus state', () => {
     ]);
     expect(hashToView('#/a/b/c?layout=multi-focus')?.focused).toEqual(['a', 'b']);
     expect(sanitizeView(base())?.layout).toEqual(base().layout);
+  });
+});
+
+describe('multi focus size', () => {
+  it('stores one clamped size for the focused streams, and Auto removes it', () => {
+    const view = setFocusedChannels(addChannels(emptyView(), ['a', 'b', 'c']), ['a', 'b']);
+    expect(setMultiScale(view, 0.4).layout.multiScale).toBe(0.4);
+    expect(setMultiScale(view, 3).layout.multiScale).toBe(1);
+    expect(setMultiScale(view, -1).layout.multiScale).toBe(0);
+    expect(setMultiScale(view, Number.NaN)).toBe(view);
+    expect(setMultiScale(setMultiScale(view, 0.4), 'auto').layout).not.toHaveProperty('multiScale');
+  });
+
+  it('survives saving and loading, and older or invalid saves stay automatic', () => {
+    const view = setMultiScale(
+      setFocusedChannels(addChannels(emptyView(), ['a', 'b', 'c']), ['a', 'b']),
+      0.6,
+    );
+    expect(sanitizeView(JSON.parse(JSON.stringify(view)))?.layout.multiScale).toBe(0.6);
+    for (const multiScale of [2, -0.1, 'big', null])
+      expect(
+        sanitizeView({ ...view, layout: { ...view.layout, multiScale } })?.layout,
+      ).not.toHaveProperty('multiScale');
   });
 });

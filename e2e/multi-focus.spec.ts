@@ -120,3 +120,45 @@ test('consistent-volume mixer balances focused streams independently and share l
   await expect(tile(page, 'pixelpaladin')).toHaveAttribute('data-main', 'false');
   await expect(tile(page, 'novastrike')).toHaveAttribute('data-main', 'false');
 });
+
+test('the focused streams scale up and down together and keep their size after a reload', async ({
+  page,
+}) => {
+  await page.goto(
+    `/#/${channels.join('/')}?layout=multi-focus&focus=${channels.slice(0, 2).join(',')}`,
+  );
+  await expect(player(page, channels[0]!)).toHaveAttribute('data-paused', 'false');
+  const slider = page.getByTestId('multi-scale');
+  const width = async (c: string) => (await tile(page, c).boundingBox())!.width;
+  const sizes = async () => ({
+    focused: await Promise.all(channels.slice(0, 2).map(width)),
+    other: await width(channels[3]!),
+  });
+  const equal = (focused: number[]) =>
+    expect(Math.abs(focused[0]! - focused[1]!)).toBeLessThanOrEqual(1);
+
+  await slider.fill('100');
+  await expect.poll(async () => (await sizes()).focused[0]).toBeGreaterThan(0);
+  const big = await sizes();
+  equal(big.focused);
+  await slider.fill('0');
+  await expect.poll(async () => (await sizes()).focused[0]).toBeLessThan(big.focused[0]!);
+  const small = await sizes();
+  equal(small.focused);
+  expect(small.other).toBeGreaterThan(big.other); // the rest get the room
+  expect(small.other).toBeLessThanOrEqual(small.focused[0]! + 1);
+
+  // [ and ] step both together; \ returns to the automatic balance.
+  await slider.blur();
+  await page.locator('body').press(']');
+  await expect(slider).toHaveValue('10');
+  await expect.poll(async () => (await sizes()).focused[0]).toBeGreaterThan(small.focused[0]!);
+  equal((await sizes()).focused);
+  await page.reload();
+  await expect(page.getByTestId('multi-scale')).toHaveValue('10');
+  await page.locator('body').press('\\');
+  await expect(page.getByRole('button', { name: 'Auto', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});

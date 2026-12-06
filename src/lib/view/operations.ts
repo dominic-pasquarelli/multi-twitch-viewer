@@ -1,4 +1,4 @@
-import { MIN_MAIN_SCALE } from '../layout';
+import { MIN_MAIN_SCALE, type MainScale } from '../layout';
 import { EMPTY_VIEW, MAX_CHANNELS, type AudioMode, type ViewState } from './types';
 
 /**
@@ -162,6 +162,18 @@ export function setMain(view: ViewState, login: string): ViewState {
 export function setMainScale(view: ViewState, scale: ViewState['layout']['mainScale']): ViewState {
   const mainScale = scale === 'auto' ? 'auto' : Math.min(1, Math.max(MIN_MAIN_SCALE, scale));
   return { ...view, layout: { ...view.layout, mainScale } };
+}
+
+/**
+ * Multi focus: one size for every large stream, from 0 (as large as the other
+ * streams) to 1 (as large as they fit); 'auto' balances them with the rest.
+ */
+export function setMultiScale(view: ViewState, scale: MainScale): ViewState {
+  if (scale !== 'auto' && !Number.isFinite(scale)) return view;
+  const { multiScale: _previous, ...layout } = view.layout;
+  return scale === 'auto'
+    ? { ...view, layout }
+    : { ...view, layout: { ...layout, multiScale: Math.min(1, Math.max(0, scale)) } };
 }
 
 /** Hear only this stream. */
