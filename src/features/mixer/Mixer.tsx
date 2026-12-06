@@ -14,14 +14,16 @@ import {
   currentVolume,
   setMaster,
   setStreamMix,
+  speakerState,
   toggleMixPriority,
+  toggleStreamAudio,
   useVolumeModel,
 } from '../viewer/volume';
 import styles from './Mixer.module.css';
 import { usePlaybackView, useMusicChannel } from '../music/useMusic';
 import { MixSettings } from './MixSettings';
 import { mixPriorities, outputPercent } from '@/lib/audio/mixPreferences';
-import { fixedMixRole } from '@/lib/audio/volumeModel';
+import { fixedMixRole, streamVolume } from '@/lib/audio/volumeModel';
 import { useMixStore } from '@/state/mixStore';
 import { useChannelPrefs } from '@/state/channelPrefsStore';
 import { useUi } from '@/state/uiStore';
@@ -122,6 +124,7 @@ export function Mixer() {
           {channels.map((login, i) => {
             const level = audioLevel(view, login, duckLevel);
             const volume = currentVolume(login, volumeModel);
+            const speaker = speakerState(level, streamVolume(volumeModel, login));
             const name = live.get(login)?.displayName ?? login;
             const isMain = volumeModel.priorityMain === login && musicChannel !== login;
             const role = fixedMixRole(volumeModel, login);
@@ -174,10 +177,16 @@ export function Mixer() {
                 )}
                 <IconButton
                   size="sm"
-                  label={level.focused ? `Stop listening to ${name}` : `Listen to ${name}`}
-                  active={level.focused}
-                  icon={level.muted ? <VolumeX size={15} /> : <Volume2 size={15} />}
-                  onClick={() => useViewStore.getState().toggleAudio(login)}
+                  label={
+                    speaker === 'zero'
+                      ? `Unmute ${name}: volume is 0%`
+                      : level.focused
+                        ? `Stop listening to ${name}`
+                        : `Listen to ${name}`
+                  }
+                  active={speaker === 'on' && level.focused}
+                  icon={speaker === 'on' ? <Volume2 size={15} /> : <VolumeX size={15} />}
+                  onClick={() => toggleStreamAudio(login)}
                 />
                 <span className={styles.name} title={name}>
                   {i < 9 && <kbd>{i + 1}</kbd>} {name}

@@ -64,6 +64,7 @@ interface ViewStore {
   setFocusedChannels(logins: string[]): void;
   toggleFocusedChannel(login: string): void;
   setMainScale(scale: MainScale): void;
+  setMultiScale(scale: MainScale): void;
   createGroup(name: string): string;
   renameGroup(id: string, name: string): void;
   removeGroup(id: string): void;
@@ -259,6 +260,10 @@ export const useViewStore = create<ViewStore>()(
               : next;
           }),
         setMainScale: (scale) => apply((v) => ops.setMainScale(v, scale)),
+        setMultiScale: (scale) =>
+          apply((v) =>
+            (v.layout.multiScale ?? 'auto') === scale ? v : ops.setMultiScale(v, scale),
+          ),
         createGroup: (name) => {
           const id = crypto.randomUUID();
           apply((v) => groups.createGroup(v, name, id), true);
@@ -310,7 +315,10 @@ export const useViewStore = create<ViewStore>()(
             music.setMuted(true);
             set({
               view: ops.muteAll(view),
-              mutedFrom: view.audio.active,
+              // Only the DJ was unmuted during an earlier Mute all: keep the
+              // streams you heard before it, so the next M brings them back.
+              mutedFrom:
+                !view.audio.active.length && mutedFrom !== null ? mutedFrom : view.audio.active,
               musicMutedFrom: music.muted,
             });
             return;

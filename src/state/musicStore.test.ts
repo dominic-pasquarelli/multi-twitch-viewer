@@ -19,7 +19,7 @@ const view = () => useViewStore.getState();
 const playback = () => withMusic(view().view, music());
 
 beforeEach(() => {
-  useMusicStore.setState({ ...DEFAULT_MUSIC, current: null, paused: false });
+  useMusicStore.setState({ ...DEFAULT_MUSIC, current: null, paused: false, lastChannel: null });
   useViewStore.setState({
     view: emptyView(),
     history: [],
@@ -250,4 +250,47 @@ it('keeps DJ trim/level independent from focus, fixed priorities, master volume 
     expect(currentVolume('dj')).toBe(0.2);
   }
   useMixStore.getState().update({ enabled: false });
+});
+
+describe('DJ speaker (top bar)', () => {
+  it('mutes silently, and unmutes the same DJ at an audible level', () => {
+    view().addChannels(['a']);
+    music().addChannels(['dj1', 'dj2']);
+    music().setMode('auto');
+    music().setCurrent('dj2');
+    music().setVolume(0);
+    expect(music().setDJAudible(false)).toBe(true);
+    expect(music()).toMatchObject({ mode: 'auto', current: 'dj2', muted: true });
+    expect(playback().channels).toContain('dj2'); // still loaded
+    expect(music().setDJAudible(true)).toBe(true);
+    expect(music()).toMatchObject({ mode: 'auto', current: 'dj2', muted: false, volume: 0.35 });
+  });
+
+  it('turns music back on after Off: Automatic from the last DJ, or the picked DJ', () => {
+    music().addChannels(['dj1', 'dj2']);
+    music().setMode('auto');
+    music().setCurrent('dj2');
+    music().update({ volume: 0.2 });
+    music().setMode('off');
+    expect(activeMusicChannel(music())).toBeNull();
+    expect(music().setDJAudible(true)).toBe(true);
+    expect(music()).toMatchObject({ mode: 'auto', current: 'dj2', muted: false, volume: 0.2 });
+
+    music().pin('dj1');
+    music().setDJAudible(false);
+    music().setMode('off'); // e.g. "Stop music" on the DJ's tile
+    music().setDJAudible(true);
+    expect(music()).toMatchObject({ mode: 'pinned', pinned: 'dj1', muted: false });
+
+    music().setMode('auto');
+    music().setMode('off');
+    music().setDJAudible(true);
+    expect(music().mode).toBe('auto');
+  });
+
+  it('does nothing without saved DJs, and muting while Off changes nothing', () => {
+    expect(music().setDJAudible(true)).toBe(false);
+    expect(music().setDJAudible(false)).toBe(false);
+    expect(music()).toMatchObject({ mode: 'off', muted: false });
+  });
 });

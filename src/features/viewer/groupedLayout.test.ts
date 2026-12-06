@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_LAYOUT_OPTIONS, type Size } from '@/lib/layout';
 import type { ViewState } from '@/lib/view/types';
 import { streamSections } from '@/lib/view/groups';
-import { addChannels, emptyView, setMain, setFocusedChannels } from '@/lib/view/operations';
+import {
+  addChannels,
+  emptyView,
+  setMain,
+  setFocusedChannels,
+  setMultiScale,
+} from '@/lib/view/operations';
 import { computeGroupedLayout, SECTION_LABEL_HEIGHT } from './groupedLayout';
 
 function expectGeometry(view: ViewState, size: Size) {
@@ -293,5 +299,105 @@ describe('grouped viewer geometry', () => {
         ).toBeLessThanOrEqual(1);
       }
     }
+  });
+});
+
+describe('multi focus size', () => {
+  const sizes = [
+    { width: 1920, height: 1080 },
+    { width: 1280, height: 720 },
+    { width: 800, height: 1100 },
+  ];
+  const multi = (count: number, focusCount: number, grouped = false) => {
+    const channels = Array.from({ length: count }, (_, i) => `stream${i}`);
+    return setFocusedChannels(
+      {
+        ...addChannels(emptyView(), channels),
+        ...(grouped
+          ? {
+              groups: [
+                { id: 'one', name: 'One', channels: channels.slice(0, Math.ceil(count / 2)) },
+                { id: 'two', name: 'Two', channels: channels.slice(Math.ceil(count / 2)) },
+              ],
+            }
+          : {}),
+      },
+      channels.slice(0, focusCount),
+    );
+  };
+  type Layout = ReturnType<typeof expectGeometry>;
+  const focusedWidths = (layout: Layout, focusCount: number) =>
+    layout.order.slice(0, focusCount).map((c) => layout.tiles.get(c)!.width);
+  const otherWidths = (layout: Layout, focusCount: number) =>
+    layout.order.slice(focusCount).map((c) => layout.tiles.get(c)!.width);
+
+  it.each(sizes)('keeps every focused stream the same size as it scales, at %j', (size) => {
+    for (const [count, focusCount] of [
+      [2, 2],
+      [3, 3],
+      [5, 2],
+      [8, 3],
+      [12, 3],
+    ] as const) {
+      for (const grouped of [false, true]) {
+        let previous = 0;
+        for (const scale of [0, 0.25, 0.5, 0.75, 1]) {
+          const layout = expectGeometry(
+            setMultiScale(multi(count, focusCount, grouped), scale),
+            size,
+          );
+          const widths = focusedWidths(layout, focusCount);
+          expect(Math.max(...widths) - Math.min(...widths)).toBeLessThanOrEqual(1);
+          // Bigger never gets smaller, and the others never outgrow the focused streams.
+          expect(widths[0]!).toBeGreaterThanOrEqual(previous - 1);
+          previous = widths[0]!;
+          for (const width of otherWidths(layout, focusCount))
+            expect(width).toBeLessThanOrEqual(widths[0]! + 1);
+        }
+      }
+    }
+  });
+
+  it('runs from "as large as the others" to "as large as they fit", giving the others the room', () => {
+    const size = { width: 1920, height: 1080 };
+    const at = (scale: number) => expectGeometry(setMultiScale(multi(6, 2), scale), size);
+    const smallest = at(0);
+    const middle = at(0.5);
+    const largest = at(1);
+    // Smallest: the focused streams match the largest other stream.
+    expect(Math.max(...otherWidths(smallest, 2))).toBeGreaterThanOrEqual(
+      focusedWidths(smallest, 2)[0]! * 0.9,
+    );
+    expect(focusedWidths(middle, 2)[0]!).toBeGreaterThan(focusedWidths(smallest, 2)[0]! + 20);
+    expect(focusedWidths(largest, 2)[0]!).toBeGreaterThan(focusedWidths(middle, 2)[0]! + 20);
+    // Others get more room as the focused streams shrink, and all stay visible.
+    expect(Math.min(...otherWidths(smallest, 2))).toBeGreaterThan(
+      Math.min(...otherWidths(largest, 2)),
+    );
+    expect(largest.tiles.size).toBe(6);
+  });
+
+  it('Auto keeps the balanced layout exactly as before', () => {
+    const size = { width: 1280, height: 720 };
+    const view = multi(8, 3);
+    const auto = computeGroupedLayout(
+      setMultiScale(setMultiScale(view, 0.3), 'auto'),
+      streamSections(view),
+      size,
+      DEFAULT_LAYOUT_OPTIONS,
+    );
+    const before = computeGroupedLayout(view, streamSections(view), size, DEFAULT_LAYOUT_OPTIONS);
+    expect(auto.rects).toEqual(before.rects);
+  });
+
+  it('with only focused streams, they shrink in place around the center', () => {
+    const size = { width: 1600, height: 900 };
+    const full = expectGeometry(setMultiScale(multi(2, 2), 1), size);
+    const half = expectGeometry(setMultiScale(multi(2, 2), 0), size);
+    expect(focusedWidths(half, 2)[0]!).toBeLessThan(focusedWidths(full, 2)[0]! * 0.5);
+    const [a, b] = half.order.map((c) => half.tiles.get(c)!);
+    const left = a!.x;
+    const right = size.width - (b!.x + b!.width);
+    expect(Math.abs(left - right)).toBeLessThanOrEqual(2);
   });
 });

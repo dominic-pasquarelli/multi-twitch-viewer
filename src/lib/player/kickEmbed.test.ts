@@ -127,7 +127,8 @@ describe('Kick player (desktop: frame control)', () => {
     expect(frameSrc(host)).toContain('muted=false');
 
     await vi.advanceTimersByTimeAsync(1000);
-    expect(commands.at(-1)).toEqual({ muted: false, volume: 0.4 });
+    // Routine re-applies yield to Kick's own controls while you're using them.
+    expect(commands.at(-1)).toEqual({ muted: false, volume: 0.4, yieldToInput: true });
     // Kick's player restores its own volume after an unmute; the next tick puts it back.
     video.volume = 0.6;
     await vi.advanceTimersByTimeAsync(1000);
@@ -137,11 +138,76 @@ describe('Kick player (desktop: frame control)', () => {
 
     player.pause();
     await vi.advanceTimersByTimeAsync(0);
-    expect(commands.at(-1)).toEqual({ muted: false, volume: 0.4, pause: true });
+    expect(commands.at(-1)).toEqual({
+      muted: false,
+      volume: 0.4,
+      pause: true,
+      yieldToInput: true,
+    });
     expect(player.isPaused?.()).toBe(true);
     player.play();
     await vi.advanceTimersByTimeAsync(0);
     expect(player.isPaused?.()).toBe(false);
+    player.destroy();
+  });
+
+  it("reports a change made with Kick's own controls, and puts back one the app rejects", async () => {
+    vi.useFakeTimers({ toFake: ['setInterval'] });
+    // A stand-in for the frame script: routine re-applies skip mute/volume
+    // while you have just used Kick's own controls.
+    let video = { paused: false, muted: false, volume: 0.4 };
+    let input = false;
+    const commands: KickPlayerCommand[] = [];
+    const control = vi.fn(async (_id: string, command: KickPlayerCommand) => {
+      commands.push(command);
+      if (!(command.yieldToInput && input))
+        video = {
+          ...video,
+          muted: command.muted ?? video.muted,
+          volume: command.volume ?? video.volume,
+        };
+      return { ...video, input };
+    });
+    const player = createKickPlayerFactory(control).create(document.createElement('div'), {
+      channel: 'xqc',
+      muted: true,
+    });
+    let adopt = true;
+    const externalMute = vi.fn();
+    const controller = new PlayerController(
+      player,
+      { muted: false, volume: 0.4, quality: null },
+      { onExternalMute: externalMute },
+      { adoptExternalChange: () => adopt, graceMs: 0 },
+    );
+    await flush();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(video).toMatchObject({ muted: false, volume: 0.4 });
+
+    // You press Kick's mute button: the next routine tick leaves it alone.
+    input = true;
+    video.muted = true;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(video.muted).toBe(true);
+    expect(player.getMuted()).toBe(true);
+    controller.sync();
+    expect(externalMute).toHaveBeenCalledWith(true);
+    input = false;
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(video.muted).toBe(true); // it stays muted: the app adopted it
+
+    // A change the app rejects (e.g. a stale echo) is put back at once.
+    adopt = false;
+    input = true;
+    video.muted = false;
+    await vi.advanceTimersByTimeAsync(1000);
+    const before = commands.length;
+    controller.sync();
+    await vi.advanceTimersByTimeAsync(0);
+    // Sent as a new app setting, so it is applied despite the recent input.
+    expect(commands.slice(before)).toContainEqual({ muted: true, volume: 0.4 });
+    expect(video.muted).toBe(true);
+    controller.dispose();
     player.destroy();
   });
 });

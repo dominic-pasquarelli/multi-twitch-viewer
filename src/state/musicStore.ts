@@ -3,7 +3,10 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { normalizeChannel } from '@/lib/channels/parseChannels';
 import {
+  activeMusicChannel,
   DEFAULT_MUSIC,
+  DEFAULT_MUSIC_VOLUME,
+  resumeMusic,
   sanitizeMusic,
   type MusicPlayback,
   type MusicPreferences,
@@ -13,6 +16,8 @@ import { zustandStorage } from '@/lib/persistence/zustandStorage';
 interface MusicStore extends MusicPlayback {
   paused: boolean;
   skipped: string[];
+  /** The DJ that was playing when music was turned off (not saved). */
+  lastChannel: string | null;
   update(patch: Partial<MusicPreferences>): void;
   skip(channel: string): void;
   unskip(channel: string): void;
@@ -26,17 +31,23 @@ interface MusicStore extends MusicPlayback {
   setCurrent(channel: string | null): void;
   setVolume(volume: number): void;
   setMuted(muted: boolean): void;
+  /**
+   * The DJ speaker: unmute (at an audible level) or mute the DJ, and while
+   * music is Off, turn it back on the way it last played. False: nothing to play.
+   */
+  setDJAudible(audible: boolean): boolean;
   setMixWithStreams(mix: boolean): void;
   setPaused(paused: boolean): void;
 }
 
 export const useMusicStore = create<MusicStore>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       ...DEFAULT_MUSIC,
       current: null,
       paused: false,
       skipped: [],
+      lastChannel: null,
       update: (patch) => set((s) => sanitizeMusic({ ...s, ...patch })),
       skip: (channel) => set((s) => ({ skipped: [...new Set([...s.skipped, channel])] })),
       unskip: (channel) => set((s) => ({ skipped: s.skipped.filter((c) => c !== channel) })),
@@ -73,6 +84,9 @@ export const useMusicStore = create<MusicStore>()(
                 mode,
                 current: mode === 'auto' ? s.pinned : null,
                 paused: options?.preservePaused ? s.paused : false,
+                ...(mode === 'off'
+                  ? { lastChannel: activeMusicChannel(s) ?? s.lastChannel }
+                  : { resumeMode: mode }),
               },
         );
       },
@@ -82,6 +96,7 @@ export const useMusicStore = create<MusicStore>()(
         if (!pinned) return;
         set((s) => ({
           mode: 'pinned',
+          resumeMode: 'pinned',
           pinned,
           current: null,
           paused: options?.preservePaused ? s.paused : false,
@@ -99,6 +114,22 @@ export const useMusicStore = create<MusicStore>()(
           set({ volume: Math.round(Math.max(0, Math.min(1, volume)) * 100) / 100 });
       },
       setMuted: (muted) => set({ muted }),
+      setDJAudible: (audible) => {
+        const s = get();
+        if (!audible) {
+          if (s.mode !== 'off') set({ muted: true });
+          return s.mode !== 'off';
+        }
+        const resume = resumeMusic(s, s.lastChannel);
+        if (s.mode === 'off' && !resume) return false;
+        if (resume) markPlaybackTransition();
+        set({
+          ...(resume ? { ...resume, paused: false } : {}),
+          muted: false,
+          ...(s.volume <= 0 ? { volume: DEFAULT_MUSIC_VOLUME } : {}),
+        });
+        return true;
+      },
       setMixWithStreams: (mixWithStreams) => {
         markPlaybackTransition();
         set({ mixWithStreams });

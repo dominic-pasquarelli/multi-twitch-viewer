@@ -1211,3 +1211,157 @@ test('system wake and reconnect rebuild active players, refresh live status and 
     page.getByRole('dialog', { name: 'Playback tools', exact: true }).getByRole('status'),
   ).toContainText('Manual pauses were preserved');
 });
+
+/** Changes a fake Twitch player as its own controls (or a reset) would. */
+async function setFakePlayer(page: Page, login: string, muted: boolean, volume: number) {
+  await page.evaluate(
+    ({ login, muted, volume }) => {
+      type Fake = {
+        opts: { channel: string };
+        setMuted(m: boolean): void;
+        setVolume(v: number): void;
+      };
+      const p = (window as unknown as { __fakePlayers: Fake[] }).__fakePlayers.find(
+        (p) => p.opts.channel === login,
+      )!;
+      p.setMuted(muted);
+      p.setVolume(volume);
+    },
+    { login, muted, volume },
+  );
+}
+
+const desktopInit = () => {
+  (window as unknown as { mtvDesktop: unknown }).mtvDesktop = {
+    isDesktop: true,
+    version: 'test',
+    playAll: () => {},
+    onBackgroundChange: () => () => {},
+    getUpdateStatus: async () => ({ state: 'dev', current: null }),
+    onUpdateStatus: () => () => {},
+  };
+  localStorage.setItem(
+    'mtv:settings',
+    JSON.stringify({
+      version: 1,
+      state: { clickToFocus: false, dropOfflineStreams: false, hideOffline: false },
+    }),
+  );
+};
+
+test('a native mute on a quiet Duck stream cannot leave it silent once you choose to hear it', async ({
+  page,
+}) => {
+  await page.addInitScript(desktopInit);
+  await stubTwitch(page, [], true);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await page.getByTestId('channel-row').nth(0).click();
+  await page.getByTestId('channel-row').nth(1).click();
+  await page.getByRole('button', { name: 'Duck', exact: true }).click();
+  const alpha = page.locator('iframe[data-fake-twitch=alpha]');
+  const bravo = page.locator('iframe[data-fake-twitch=bravo]');
+  await expect(alpha).toHaveAttribute('data-muted', 'false');
+  await expect(bravo).toHaveAttribute('data-muted', 'false');
+  const ducked = Number(await bravo.getAttribute('data-volume'));
+
+  // You mute the quiet background stream with its own button. The app keeps
+  // that as a local choice (it does not move the Duck focus)…
+  await page
+    .frameLocator('iframe[data-fake-twitch=bravo]')
+    .locator('body')
+    .evaluate(() => parent.postMessage({ type: 'mtv:player-interaction' }, '*'));
+  await setFakePlayer(page, 'bravo', true, ducked);
+  await page.waitForTimeout(2500);
+  await expect(bravo).toHaveAttribute('data-muted', 'true');
+  await expect(alpha).toHaveAttribute('data-muted', 'false');
+
+  // …but choosing to listen to it must make it audible again.
+  const tile = page.locator('[data-testid=player-tile][data-channel=bravo]');
+  await tile.hover();
+  await tile.getByRole('button', { name: 'Listen to this stream', exact: true }).click();
+  await expect(tile).toHaveAttribute('data-audible', 'true');
+  await expect(bravo).toHaveAttribute('data-muted', 'false');
+});
+
+test("desktop Kick: its own mute and unmute buttons stick, while Kick's self-resets are undone", async ({
+  page,
+}) => {
+  await page.addInitScript(desktopInit);
+  // A stand-in for desktop/kickPlayer.mjs running inside the Kick frame.
+  await page.addInitScript(() => {
+    const video = { paused: false, muted: true, volume: 0.5, inputAt: -Infinity };
+    const w = window as unknown as {
+      __kickVideo: typeof video;
+      mtvDesktop: Record<string, unknown>;
+    };
+    w.__kickVideo = video;
+    w.mtvDesktop.kickPlayer = async (
+      _id: string,
+      c: {
+        muted?: boolean;
+        volume?: number;
+        yieldToInput?: boolean;
+        pause?: boolean;
+        play?: boolean;
+      },
+    ) => {
+      const input = Date.now() - video.inputAt < 3000;
+      if (!(c.yieldToInput && input)) {
+        if (typeof c.muted === 'boolean') video.muted = c.muted;
+        if (typeof c.volume === 'number') video.volume = c.volume;
+      }
+      if (c.pause) video.paused = true;
+      if (c.play) video.paused = false;
+      return { paused: video.paused, muted: video.muted, volume: video.volume, input };
+    };
+  });
+  await stubTwitch(page, []);
+  await page.route('https://player.kick.com/**', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<p>Kick player</p>' }),
+  );
+  await page.goto('/');
+  await page.getByTestId('add-channel').fill('https://kick.com/solo-dj');
+  await page.getByTestId('add-channel').press('Enter');
+  const tile = page.locator('[data-testid=player-tile][data-channel="kick:solo-dj"]');
+  await expect(tile).toHaveAttribute('data-audible', 'true');
+  const muted = () =>
+    page.evaluate(
+      () => (window as unknown as { __kickVideo: { muted: boolean } }).__kickVideo.muted,
+    );
+  await expect.poll(muted).toBe(false);
+  const native = async (value: boolean, input: boolean) => {
+    if (input)
+      await page
+        .frameLocator('iframe[data-kick-player="solo-dj"]')
+        .locator('body')
+        .evaluate(() => parent.postMessage({ type: 'mtv:player-interaction' }, '*'));
+    await page.evaluate(
+      ({ value, input }) => {
+        const v = (window as unknown as { __kickVideo: { muted: boolean; inputAt: number } })
+          .__kickVideo;
+        v.muted = value;
+        if (input) v.inputAt = Date.now();
+      },
+      { value, input },
+    );
+  };
+
+  // Kick's own mute button: the app follows it instead of undoing it.
+  await native(true, true);
+  await expect(tile).toHaveAttribute('data-audible', 'false');
+  await page.waitForTimeout(4000); // past the input window: still muted
+  expect(await muted()).toBe(true);
+  await expect(tile).toHaveAttribute('data-audible', 'false');
+
+  // Kick's own unmute button works too.
+  await native(false, true);
+  await expect(tile).toHaveAttribute('data-audible', 'true');
+  await page.waitForTimeout(4000);
+  expect(await muted()).toBe(false);
+
+  // Kick muting itself (no input in the frame) is still put back.
+  await native(true, false);
+  await expect.poll(muted).toBe(false);
+  await expect(tile).toHaveAttribute('data-audible', 'true');
+});

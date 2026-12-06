@@ -10,7 +10,13 @@ import { useViewStore } from '@/state/viewStore';
 import { Button } from '@/ui/Button';
 import { Dialog } from '@/ui/Dialog';
 import { usePlaybackView } from '../music/useMusic';
-import { currentVolume, setStreamMix, useVolumeModel } from '../viewer/volume';
+import {
+  currentVolume,
+  restoreAudibleVolume,
+  setStreamMix,
+  toggleStreamAudio,
+  useVolumeModel,
+} from '../viewer/volume';
 import { temporaryScale, usePlaybackEffects } from '@/state/playbackEffectsStore';
 import formStyles from '@/ui/Form.module.css';
 
@@ -77,7 +83,8 @@ function AudioControls() {
         {base.mutedFrom !== null && <Button onClick={base.toggleMuteAll}>Unmute app</Button>}
         <Button
           onClick={() => {
-            if (level.muted) base.toggleAudio(login);
+            if (level.focused) restoreAudibleVolume(login);
+            else toggleStreamAudio(login);
           }}
         >
           Listen to {login}

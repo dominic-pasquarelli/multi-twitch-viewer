@@ -28,6 +28,7 @@ export function sanitizeView(input: unknown): ViewState | null {
   const audio = isObject(input.audio) ? input.audio : {};
   const chat = isObject(input.chat) ? input.chat : {};
   const scale = layout.mainScale;
+  const multiScale = layout.multiScale;
   const main = typeof layout.main === 'string' ? normalizeChannel(layout.main) : null;
   const chatChannel = typeof chat.channel === 'string' ? normalizeChannel(chat.channel) : null;
 
@@ -48,6 +49,9 @@ export function sanitizeView(input: unknown): ViewState | null {
             }
           : {}),
         mainScale: typeof scale === 'number' && scale > 0 && scale <= 1 ? scale : 'auto',
+        ...(typeof multiScale === 'number' && multiScale >= 0 && multiScale <= 1
+          ? { multiScale }
+          : {}),
       },
       audio: {
         mode: audio.mode === 'mix' || audio.mode === 'duck' ? audio.mode : base.audio.mode,

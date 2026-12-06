@@ -262,6 +262,9 @@ test('desktop app: controls the video inside a Kick player frame', async () => {
     await win.evaluate(() => {
       const iframe = document.createElement('iframe');
       iframe.src = 'https://player.kick.com/somestreamer?autoplay=true&muted=true&mtv=ktest1';
+      // On top of the app, so a real click lands inside the frame.
+      iframe.style.cssText =
+        'position:fixed;top:0;left:0;width:320px;height:180px;z-index:2147483647';
       document.body.append(iframe);
     });
     type Bridge = {
@@ -277,11 +280,23 @@ test('desktop app: controls the video inside a Kick player frame', async () => {
       paused: true,
       muted: false,
       volume: 0.25,
+      input: false,
     });
     // Only the frame with that id, and nothing for unknown or malformed ids.
     expect(await control('other', { muted: true })).toBeNull();
     expect(await control('../ktest1', { muted: true })).toBeNull();
     expect(await control('ktest1', {})).toMatchObject({ muted: false, volume: 0.25 });
+    // A real click inside the frame is your own use of Kick's controls: a
+    // routine re-apply leaves what you did there alone for a moment…
+    await win.mouse.click(160, 90);
+    expect(
+      await control('ktest1', { muted: true, volume: 0.25, yieldToInput: true }),
+    ).toMatchObject({ muted: false, input: true });
+    // …while a new setting from the app is still applied at once.
+    expect(await control('ktest1', { muted: true, volume: 0.25 })).toMatchObject({
+      muted: true,
+      input: true,
+    });
   } finally {
     await app.close();
   }

@@ -37,16 +37,16 @@ src/
 
 ### `state/`: stores
 
-| Store                   | Persisted as    | Contents                                                                                                                               |
-| ----------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `viewStore`             | `session`       | Current `ViewState` (last session), kept/temporary and Favorites-view flags, undo history (memory only)                                |
-| `presetsStore`          | `presets`       | Saved presets                                                                                                                          |
-| `settingsStore`         | `settings`      | Preferences (gap, audio behaviour, quality, Client ID, Kick app credentials…)                                                          |
-| `channelPrefsStore`     | `channel-prefs` | Per-channel volume, favorites, app output volume, Kick links                                                                           |
-| `mixStore`              | `mix`           | Immersive overlay, fixed priority/background levels and automatic/manual audio priority preferences                                    |
-| `musicStore`            | `music`         | DJ priority, off/auto/pinned mode, independent volume/mute and mix preference; current automatic DJ and Pause all hold are memory only |
-| `authStore`             | `auth`          | Twitch token + user                                                                                                                    |
-| `uiStore`, `toastStore` | (not saved)     | Open dialogs, fullscreen, player status, toasts                                                                                        |
+| Store                   | Persisted as    | Contents                                                                                                                                    |
+| ----------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `viewStore`             | `session`       | Current `ViewState` (last session), kept/temporary and Favorites-view flags, undo history (memory only)                                     |
+| `presetsStore`          | `presets`       | Saved presets                                                                                                                               |
+| `settingsStore`         | `settings`      | Preferences (gap, audio behaviour, quality, Client ID, Kick app credentials…)                                                               |
+| `channelPrefsStore`     | `channel-prefs` | Per-channel volume, favorites, app output volume, Kick links                                                                                |
+| `mixStore`              | `mix`           | Immersive overlay, fixed priority/background levels and automatic/manual audio priority preferences                                         |
+| `musicStore`            | `music`         | DJ priority, off/auto/pinned mode, independent volume/mute and mix preference; current/last automatic DJ and Pause all hold are memory only |
+| `authStore`             | `auth`          | Twitch token + user                                                                                                                         |
+| `uiStore`, `toastStore` | (not saved)     | Open dialogs, fullscreen, player status, toasts                                                                                             |
 
 Persisted data is re-validated on load (`sanitizeView`, `sanitizePreset`), so a corrupted or
 old entry falls back to defaults instead of crashing the app. All keys are prefixed `mtv:`.
@@ -150,7 +150,11 @@ Behaviour notes:
   the Kick player instead (a platform switch reloads it). Kick players report
   `capabilities.volume`: in the desktop app the main process controls the frame's video and the
   app's mute/volume are re-applied every second (Kick's player restores its own volume after an
-  unmute). Desktop requests run one at a time, coalescing newer settings and ignoring obsolete
+  unmute). The frame script records trusted pointer/key/wheel input inside the frame and reports
+  it to the page as `mtv:player-interaction`; a routine re-apply (`yieldToInput`) leaves the
+  video alone for three seconds after such input and the adapter adopts the frame's mute/volume,
+  so Kick's own buttons and slider stick, while a new setting from the app is always applied and
+  Kick's self-resets are still undone. Desktop requests run one at a time, coalescing newer settings and ignoring obsolete
   replies; play/pause intent is retained until the frame has a video. In a browser it's muted
   unless heard, mute changes reload it, and a pause requested before startup prevents autoplay.
 - **The main stream level is part of the volume model.** In Mix + Focus (setting on), the
@@ -174,7 +178,10 @@ Behaviour notes:
 - **Multi focus is a set of at most three streams.** `layout.focused` is optional for compatibility
   with existing sessions/presets. View operations sanitize it, preserve selection through slot
   replacement/swaps, and prune closed channels. `computeGroupedLayout` gives selected streams
-  equal primary rectangles and lays out the remaining labeled group grids separately. Players
+  equal primary rectangles and lays out the remaining labeled group grids separately. Optional
+  `layout.multiScale` (0–1, absent = automatic balance) sizes them together: 0 makes them as
+  large as the other streams, 1 as large as fits with the others still shown; the focused
+  streams always share one size and never get smaller than the others. Players
   stay in the same DOM order. The same visible selection controls primary quality and recovery
   protection. Changing the focus selection starts Mix with only those channels; silence is preserved.
   Volume sliders reuse per-channel/balance preferences; single-main volume priority applies only
@@ -189,6 +196,9 @@ Behaviour notes:
   state still owns presets, share links and chat following. The music level overrides video master
   and main-priority levels, then App volume applies normally. Music mute survives automatic
   switches, and Pause all freezes selection to prevent a replacement player starting unexpectedly.
+  The top-bar DJ speaker (`musicStore.setDJAudible`) mutes the DJ in place (the player stays
+  loaded) and, when music is Off, resumes the last mode: `resumeMode` (persisted) picks Automatic
+  or the last pinned DJ, and Automatic restarts on the last automatic DJ if it is still saved.
 - **Groups keep player DOM stable.** Optional groups and the selected tab are part of `ViewState`
   and validated when sessions/presets load. Grid computes separate group sections. Focus places
   one global main video ahead of the remaining labeled clusters; isolated tabs focus within their
@@ -216,7 +226,11 @@ Behaviour notes:
   a zero-volume sample. Desktop mute changes require recent native input;
   stale iframe focus and delayed unmute echoes cannot change the listening selection. Browser
   embeds retain a focus fallback because they cannot report native input. Unsolicited volume
-  changes while muted or at zero app output cannot overwrite the saved mix. Global mute also
+  changes while muted or at zero app output cannot overwrite the saved mix. A tile re-sends its
+  mute whenever it starts or stops being heard, so a native mute kept only as a local choice
+  (e.g. a quiet Duck stream) cannot leave a stream silent once you choose to hear it. Speaker
+  buttons go through `toggleStreamAudio`: a stream that is heard but at 0% is given an audible
+  level (`unmutePatch`) instead of being toggled off. Global mute also
   survives all streams leaving and new streams joining the empty view.
 - **Player-script failures can be retried.** Twitch's shared script loader resets after network
   errors, missing API initialization or a fifteen-second timeout. A failed first load cannot

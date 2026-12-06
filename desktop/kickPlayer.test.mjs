@@ -7,7 +7,10 @@ import {
   normalizeKickCommand,
 } from './kickPlayer.mjs';
 
-afterEach(() => document.body.replaceChildren());
+afterEach(() => {
+  document.body.replaceChildren();
+  delete (/** @type {any} */ (window).__mtvKickInput);
+});
 
 describe('Kick player control', () => {
   it('finds only Kick player frames the page tagged', () => {
@@ -19,10 +22,13 @@ describe('Kick player control', () => {
   });
 
   it('accepts only known command fields', () => {
-    expect(normalizeKickCommand({ muted: false, volume: 3, play: true, x: 1 })).toEqual({
+    expect(
+      normalizeKickCommand({ muted: false, volume: 3, play: true, yieldToInput: true, x: 1 }),
+    ).toEqual({
       muted: false,
       volume: 1,
       play: true,
+      yieldToInput: true,
     });
     expect(normalizeKickCommand({ muted: 'no', volume: NaN, pause: 'yes' })).toEqual({});
     expect(normalizeKickCommand(null)).toEqual({});
@@ -36,6 +42,42 @@ describe('Kick player control', () => {
       paused: true,
       muted: true,
       volume: 0.3,
+      input: false,
+    });
+  });
+
+  it("yields routine re-applies to your own use of Kick's controls, never to scripted events", () => {
+    const video = document.createElement('video');
+    document.body.appendChild(video);
+    applyKickCommand({ muted: false, volume: 0.4 });
+    // Events the page or this script dispatch are not trusted input.
+    document.dispatchEvent(new Event('pointerdown'));
+    video.muted = true;
+    expect(applyKickCommand({ muted: false, volume: 0.4, yieldToInput: true })).toMatchObject({
+      muted: false,
+      input: false,
+    });
+    // A real click inside the frame (recorded by the installed listener).
+    /** @type {any} */ (window).__mtvKickInput.at = Date.now();
+    video.muted = true;
+    video.volume = 0.9;
+    expect(applyKickCommand({ muted: false, volume: 0.4, yieldToInput: true })).toEqual({
+      paused: true,
+      muted: true,
+      volume: 0.9,
+      input: true,
+    });
+    // A new app setting is always applied.
+    expect(applyKickCommand({ muted: false, volume: 0.4 })).toMatchObject({
+      muted: false,
+      volume: 0.4,
+    });
+    // Once the input is old, routine re-applies take over again.
+    /** @type {any} */ (window).__mtvKickInput.at = Date.now() - 5000;
+    video.muted = true;
+    expect(applyKickCommand({ muted: false, volume: 0.4, yieldToInput: true })).toMatchObject({
+      muted: false,
+      input: false,
     });
   });
 
@@ -58,6 +100,7 @@ describe('Kick player control', () => {
       paused: false,
       muted: false,
       volume: 0.5,
+      input: false,
     });
     expect(ran).toHaveLength(1);
     expect(ran[0]?.[0]).toBe('https://player.kick.com/b?mtv=k2');

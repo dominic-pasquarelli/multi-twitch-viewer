@@ -5,6 +5,7 @@ import {
   activeMusicChannel,
   chooseMusicChannel,
   DEFAULT_MUSIC,
+  resumeMusic,
   sanitizeMusic,
   withMusic,
   type MusicPlayback,
@@ -81,5 +82,31 @@ describe('music playback projection', () => {
     expect(displayedChannels(playback)).toEqual(['a', 'b', 'dj2']);
     expect(playback.layout).toEqual(view.layout);
     expect(view.groups[0]!.channels).toEqual(['a', 'b']);
+  });
+});
+
+describe('resuming music after Off', () => {
+  it('brings back a picked DJ, or Automatic from the DJ that was last playing', () => {
+    const off = music({ mode: 'off', current: null });
+    expect(resumeMusic(off, 'dj2')).toEqual({ mode: 'auto', current: 'dj2', muted: false });
+    expect(resumeMusic(off, 'gone')).toEqual({ mode: 'auto', current: null, muted: false });
+    expect(resumeMusic({ ...off, resumeMode: 'pinned', pinned: 'dj1' })).toEqual({
+      mode: 'pinned',
+      current: null,
+      muted: false,
+    });
+    // A pick that was removed falls back to Automatic; nothing saved, nothing to play.
+    expect(resumeMusic({ ...off, resumeMode: 'pinned', pinned: null })?.mode).toBe('auto');
+    expect(resumeMusic({ ...off, channels: [] })).toBeNull();
+    expect(resumeMusic(music())).toBeNull(); // already on
+  });
+
+  it('remembers how music last played, validated on load', () => {
+    expect(sanitizeMusic({ mode: 'pinned', pinned: 'dj1', resumeMode: 'auto' }).resumeMode).toBe(
+      'pinned',
+    );
+    expect(sanitizeMusic({ mode: 'off', resumeMode: 'pinned' }).resumeMode).toBe('pinned');
+    expect(sanitizeMusic({ mode: 'off', resumeMode: 'x' }).resumeMode).toBe('auto');
+    expect(sanitizeMusic({}).resumeMode).toBe('auto');
   });
 });

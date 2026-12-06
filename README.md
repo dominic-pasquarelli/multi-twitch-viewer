@@ -15,6 +15,10 @@ channels are live, and watch several streams at once with layouts that actually 
     the selected mix (50% each for two, 33% each for three; relative to the master in Consistent
     volume mode). These are volume settings, not automatic loudness normalization. Existing audio
     buttons still let you change what you hear. Mute all stays muted when the selection changes.
+    The **Focused streams size** slider in the top bar (or `[` / `]`, `\` for **Auto**) scales the
+    selected streams up or down together; they always stay the same size as each other. At the
+    lowest setting they match the other streams; at the highest they're as large as fits with the
+    others still visible. **Auto** keeps the original balance.
     Focus choices survive session/preset saves and share links. All selected streams receive main
     video quality and stay protected during bandwidth recovery, even when individually muted.
   - **Grid** picks the arrangement with the biggest videos. For example, 5 streams become
@@ -43,9 +47,12 @@ channels are live, and watch several streams at once with layouts that actually 
   By default you hear only music; choose **DJ + stream audio** to hear your watched streams
   alongside it. The music tile remains visible and reuses an already-watched DJ's player.
   `M` mutes everything, including after an automatic DJ switch; App volume scales music too.
-  While a DJ is selected, a **DJ volume** slider and percentage appear beside App volume in the
-  top bar. Drag, use the arrow keys, or scroll over it to adjust the shared DJ level without opening
-  a menu. It stays available at 0% and while muted/paused; adjusting it preserves mute/pause intent.
+  Once you have saved DJs, a **DJ speaker** and **DJ volume** slider sit beside App volume in the
+  top bar, separate from stream audio. The speaker mutes the DJ without unloading it, so unmuting
+  is instant; while music is **Off** it resumes the way music last played (**Automatic**, or the
+  DJ you last picked). Drag, use the arrow keys, or scroll over the slider to adjust the shared DJ
+  level without opening a menu. It stays available at 0% and while muted/paused; adjusting it
+  preserves mute/pause intent.
   With two or more saved DJs, the **Live DJs** strip lets you switch between live choices: click
   another DJ to select their music while keeping your main streamer, then click the selected DJ
   again to make them the main video. Your saved order and stream audio stay unchanged;
@@ -93,7 +100,8 @@ channels are live, and watch several streams at once with layouts that actually 
   and counts as live in the sidebar, the Favorites view and go-live alerts, with Kick chat in the
   chat panel; it switches back the moment they go live on Twitch. Needs a free Kick app, see
   [Kick setup](#kick-setup-optional). In the desktop app Kick streams follow Solo/Duck/Mix and
-  every volume control; in a browser they're muted unless they're the one you hear (switching
+  every volume control, and muting or changing the volume with Kick's own player buttons sticks;
+  in a browser they're muted unless they're the one you hear (switching
   reloads the Kick player), because Kick's embedded player can't be controlled from a web page.
 - **Controls on each stream**: hovering a stream shows its controls (listen, volume, make main,
   chat, reload, open on Twitch, favorite, remove), plus its category and title, in a compact overlay

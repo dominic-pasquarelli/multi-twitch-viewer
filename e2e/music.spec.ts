@@ -161,7 +161,9 @@ test('quick DJ volume follows the selected DJ and preserves output, mute and pau
   await page.getByTestId('music-button').click();
   await dialog(page).getByRole('button', { name: 'Off', exact: true }).click();
   await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
-  await expect(quick).toHaveCount(0);
+  // Off: the level stays in reach, and the DJ speaker turns music back on.
+  await expect(quick).toHaveValue('50');
+  await expect(page.getByTestId('dj-mute')).toHaveAccessibleName('Resume Automatic DJ');
 });
 
 test('live DJ buttons switch first, focus second and preserve the order, mix and player mounts', async ({
@@ -525,4 +527,50 @@ test('DJ choices make manual selection, listening mix, silence and offline waiti
   await expect(dialog(page).getByTestId('music-row')).toHaveCount(3);
   await page.setViewportSize({ width: 480, height: 800 });
   expect(await dialog(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
+test('the top-bar DJ speaker mutes the DJ in place and resumes Automatic or your DJ after Off', async ({
+  page,
+}) => {
+  await page.goto('/#/pixelpaladin/novastrike');
+  await expect(page.getByTestId('dj-control')).toHaveCount(0); // no saved DJs yet
+  await addMusic(page, 'lunarlatte');
+  await dialog(page).getByRole('button', { name: 'Automatic', exact: true }).click();
+  await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
+  const mute = page.getByTestId('dj-mute');
+  await expect(player(page, 'lunarlatte')).toHaveAttribute('data-muted', 'false');
+
+  // Mute keeps the DJ loaded and silent; unmute brings the same DJ back at once.
+  await expect(mute).toHaveAccessibleName('Mute DJ lunarlatte');
+  await mute.click();
+  await expect(player(page, 'lunarlatte')).toHaveAttribute('data-muted', 'true');
+  await expect(tile(page, 'lunarlatte')).toHaveCount(1);
+  await mute.click();
+  await expect(player(page, 'lunarlatte')).toHaveAttribute('data-muted', 'false');
+
+  // Stopped from its tile, the speaker resumes Automatic.
+  await tile(page, 'lunarlatte').hover();
+  await tile(page, 'lunarlatte').getByRole('button', { name: 'Stop music', exact: true }).click();
+  await expect(tile(page, 'lunarlatte')).toHaveCount(0);
+  await expect(mute).toHaveAccessibleName('Resume Automatic DJ');
+  await page.getByTestId('dj-volume').fill('30'); // the level stays adjustable while off
+  await mute.click();
+  await expect(player(page, 'lunarlatte')).toHaveAttribute('data-muted', 'false');
+  await expect(player(page, 'lunarlatte')).toHaveAttribute('data-volume', '0.30');
+
+  // A picked DJ comes back as that DJ, even after a reload.
+  await page.getByTestId('music-button').click();
+  await row(page, 'lunarlatte')
+    .getByRole('button', { name: /^Pin .* as music$/ })
+    .click();
+  await dialog(page).getByRole('button', { name: 'Off', exact: true }).click();
+  await dialog(page).getByRole('button', { name: 'Done', exact: true }).click();
+  await page.reload();
+  await expect(mute).toHaveAccessibleName('Resume DJ lunarlatte');
+  await mute.click();
+  await expect(player(page, 'lunarlatte')).toHaveAttribute('data-muted', 'false');
+  await page.getByTestId('music-button').click();
+  await expect(
+    dialog(page).getByRole('button', { name: 'Pick a DJ', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true');
 });

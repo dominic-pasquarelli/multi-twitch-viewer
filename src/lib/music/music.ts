@@ -12,6 +12,8 @@ export interface MusicPreferences {
   keepCurrent: boolean;
   fadeSeconds: number;
   trims: Record<string, number>;
+  /** How music last played (Automatic or a picked DJ), for resuming it after Off. */
+  resumeMode: 'auto' | 'pinned';
 }
 
 export const DEFAULT_MUSIC: MusicPreferences = {
@@ -25,7 +27,11 @@ export const DEFAULT_MUSIC: MusicPreferences = {
   keepCurrent: false,
   fadeSeconds: 0,
   trims: {},
+  resumeMode: 'auto',
 };
+
+/** A DJ level you can hear, for unmuting music that was turned all the way down. */
+export const DEFAULT_MUSIC_VOLUME = DEFAULT_MUSIC.volume;
 
 export interface MusicPlayback extends MusicPreferences {
   /** Automatic selection; not saved in presets or share links. */
@@ -40,10 +46,12 @@ export function sanitizeMusic(input: unknown): MusicPreferences {
         .slice(0, 50)
     : [];
   const pinned = typeof p.pinned === 'string' ? normalizeChannel(p.pinned) : null;
+  const mode = p.mode === 'auto' ? 'auto' : p.mode === 'pinned' && pinned ? 'pinned' : 'off';
   return {
     channels,
     pinned,
-    mode: p.mode === 'auto' ? 'auto' : p.mode === 'pinned' && pinned ? 'pinned' : 'off',
+    mode,
+    resumeMode: mode !== 'off' ? mode : p.resumeMode === 'pinned' ? 'pinned' : 'auto',
     volume:
       typeof p.volume === 'number' && Number.isFinite(p.volume)
         ? Math.min(1, Math.max(0, p.volume))
@@ -73,6 +81,24 @@ export function sanitizeMusic(input: unknown): MusicPreferences {
 
 export const activeMusicChannel = (music: MusicPlayback): string | null =>
   music.mode === 'pinned' ? music.pinned : music.mode === 'auto' ? music.current : null;
+
+/**
+ * Turning music back on after Off: the way it last played. A picked DJ comes
+ * back if it is still saved; otherwise Automatic, starting from the DJ that was
+ * last playing (the usual rules then keep it or move to a higher-priority one).
+ * Null while music is on, or with no saved DJ to play.
+ */
+export function resumeMusic(
+  music: MusicPlayback,
+  lastChannel: string | null = null,
+): Pick<MusicPlayback, 'mode' | 'current' | 'muted'> | null {
+  if (music.mode !== 'off') return null;
+  if (music.resumeMode === 'pinned' && music.pinned)
+    return { mode: 'pinned', current: null, muted: false };
+  if (!music.channels.length) return null;
+  const current = lastChannel && music.channels.includes(lastChannel) ? lastChannel : null;
+  return { mode: 'auto', current, muted: false };
+}
 
 /** Keep playing through unknown/error results; only confirmed status may switch DJs. */
 export function chooseMusicChannel(
