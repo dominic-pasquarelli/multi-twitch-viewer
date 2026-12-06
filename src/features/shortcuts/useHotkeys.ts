@@ -6,7 +6,7 @@ import { useUi } from '@/state/uiStore';
 import { useViewStore } from '@/state/viewStore';
 import { openHome } from '../favorites/useFavoritesHome';
 import { toggleFullscreen } from '../topbar/fullscreen';
-import { nudgeHeard, VOLUME_STEP } from '../viewer/volume';
+import { nudgeHeard, toggleStreamAudio, VOLUME_STEP } from '../viewer/volume';
 import { getPlaybackView } from '../music/useMusic';
 import { usePlaybackEffects } from '@/state/playbackEffectsStore';
 
@@ -28,7 +28,7 @@ export function useStreamHotkeys(visible: string[]): void {
       if (!login) return;
       if (e.shiftKey) {
         if (store.view.audio.mode !== 'mix') store.setAudioMode('mix');
-        useViewStore.getState().toggleAudio(login);
+        toggleStreamAudio(login);
       } else store.focusAudio(login);
       e.preventDefault();
     };

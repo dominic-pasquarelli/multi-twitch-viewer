@@ -103,3 +103,34 @@ export function setMixVolume(m: VolumeModel, login: string, volume: number): Vol
 export function setMasterVolume(volume: number): VolumePatch {
   return { master: round2(clamp(volume, 0, 1)) };
 }
+
+/** The level a stream comes back at when you unmute it from 0%. */
+export const UNMUTE_LEVEL = 0.5;
+
+/**
+ * A stream heard at 0% is silent without being muted (e.g. Twitch's own
+ * slider dragged to the bottom). Unmuting it should give sound, so this is the
+ * patch that lifts it to `level`, or null when it is already above 0% or
+ * plays at its player's own level. Fixed Mix roles and the DJ level are kept
+ * in other stores: callers handle those (see `fixedMixRole`).
+ */
+export function unmutePatch(
+  m: VolumeModel,
+  login: string,
+  level = UNMUTE_LEVEL,
+): VolumePatch | null {
+  if (streamVolume(m, login) !== 0) return null;
+  const v = round2(clamp(level, 0.01, 1));
+  if (!m.consistent) return setHeardVolume(m, login, v);
+  const main = isPriorityMain(m, login);
+  const balance = main ? mainLevel(m) : (m.balance[login] ?? 1);
+  // Consistent mode: a silent master silences everything; a zero balance only this stream.
+  return {
+    ...(m.master <= 0 ? { master: v } : {}),
+    ...(balance <= 0
+      ? main
+        ? { mainLevel: 1 }
+        : { balance: { ...m.balance, [login]: round2(clamp(v / (m.master || v), 0, 1)) } }
+      : {}),
+  };
+}

@@ -150,7 +150,11 @@ Behaviour notes:
   the Kick player instead (a platform switch reloads it). Kick players report
   `capabilities.volume`: in the desktop app the main process controls the frame's video and the
   app's mute/volume are re-applied every second (Kick's player restores its own volume after an
-  unmute). Desktop requests run one at a time, coalescing newer settings and ignoring obsolete
+  unmute). The frame script records trusted pointer/key/wheel input inside the frame and reports
+  it to the page as `mtv:player-interaction`; a routine re-apply (`yieldToInput`) leaves the
+  video alone for three seconds after such input and the adapter adopts the frame's mute/volume,
+  so Kick's own buttons and slider stick, while a new setting from the app is always applied and
+  Kick's self-resets are still undone. Desktop requests run one at a time, coalescing newer settings and ignoring obsolete
   replies; play/pause intent is retained until the frame has a video. In a browser it's muted
   unless heard, mute changes reload it, and a pause requested before startup prevents autoplay.
 - **The main stream level is part of the volume model.** In Mix + Focus (setting on), the
@@ -216,7 +220,11 @@ Behaviour notes:
   a zero-volume sample. Desktop mute changes require recent native input;
   stale iframe focus and delayed unmute echoes cannot change the listening selection. Browser
   embeds retain a focus fallback because they cannot report native input. Unsolicited volume
-  changes while muted or at zero app output cannot overwrite the saved mix. Global mute also
+  changes while muted or at zero app output cannot overwrite the saved mix. A tile re-sends its
+  mute whenever it starts or stops being heard, so a native mute kept only as a local choice
+  (e.g. a quiet Duck stream) cannot leave a stream silent once you choose to hear it. Speaker
+  buttons go through `toggleStreamAudio`: a stream that is heard but at 0% is given an audible
+  level (`unmutePatch`) instead of being toggled off. Global mute also
   survives all streams leaving and new streams joining the empty view.
 - **Player-script failures can be retried.** Twitch's shared script loader resets after network
   errors, missing API initialization or a fifteen-second timeout. A failed first load cannot

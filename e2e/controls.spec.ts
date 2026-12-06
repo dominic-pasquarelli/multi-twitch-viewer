@@ -107,3 +107,33 @@ test('in Mix + Focus the main stream plays at the main level, the others at thei
   await expect(mockPlayer(page, 'pixelpaladin')).toHaveAttribute('data-volume', '0.50');
   await expect(mockPlayer(page, 'novastrike')).toHaveAttribute('data-volume', '0.20');
 });
+
+test('a stream turned down to 0% is unmuted by its speaker button, never left silent', async ({
+  page,
+}) => {
+  await page.goto('/#/pixelpaladin/novastrike');
+  const t = tile(page, 'pixelpaladin');
+  await expect(mockPlayer(page, 'pixelpaladin')).toHaveAttribute('data-muted', 'false');
+  await t.hover();
+  await t.getByRole('slider', { name: /volume$/ }).fill('0');
+  await expect(mockPlayer(page, 'pixelpaladin')).toHaveAttribute('data-volume', '0.00');
+  // Heard but silent: the button offers to unmute it rather than mute it.
+  await t.hover();
+  await t.getByRole('button', { name: 'Unmute: volume is 0%', exact: true }).click();
+  await expect(mockPlayer(page, 'pixelpaladin')).toHaveAttribute('data-volume', '0.50');
+  await expect(mockPlayer(page, 'pixelpaladin')).toHaveAttribute('data-muted', 'false');
+
+  // Muted and at 0%: unmuting lifts the level too.
+  await t.hover();
+  await t.getByRole('slider', { name: /volume$/ }).fill('0');
+  await t.hover();
+  await t.getByRole('button', { name: 'Unmute: volume is 0%', exact: true }).click();
+  await page.locator('body').press('m');
+  await expect(mockPlayer(page, 'pixelpaladin')).toHaveAttribute('data-muted', 'true');
+  await t.hover();
+  await t.getByRole('slider', { name: /volume$/ }).fill('0');
+  await t.hover();
+  await t.getByRole('button', { name: 'Listen to this stream', exact: true }).click();
+  await expect(mockPlayer(page, 'pixelpaladin')).toHaveAttribute('data-muted', 'false');
+  await expect(mockPlayer(page, 'pixelpaladin')).toHaveAttribute('data-volume', '0.50');
+});

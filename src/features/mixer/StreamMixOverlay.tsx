@@ -3,7 +3,7 @@ import { Crown, Music2, Volume2, VolumeX } from 'lucide-react';
 import { useServices } from '@/app/servicesContext';
 import { mixPriorities, outputPercent } from '@/lib/audio/mixPreferences';
 import { silenceReason } from '@/lib/audio/silence';
-import { fixedMixRole } from '@/lib/audio/volumeModel';
+import { fixedMixRole, streamVolume } from '@/lib/audio/volumeModel';
 import { audioLevel } from '@/lib/view/operations';
 import { useChannelPrefs } from '@/state/channelPrefsStore';
 import { useMixStore } from '@/state/mixStore';
@@ -15,7 +15,9 @@ import { usePlaybackView } from '../music/useMusic';
 import {
   currentVolume,
   setStreamMix,
+  speakerState,
   toggleMixPriority,
+  toggleStreamAudio,
   useVolumeModel,
   VOLUME_STEP,
 } from '../viewer/volume';
@@ -44,6 +46,7 @@ export function StreamMixOverlay({
   if (!prefs.immersive || base.audio.mode !== 'mix' || hidden) return null;
   const level = audioLevel(view, login, duck);
   const volume = currentVolume(login, m);
+  const speaker = speakerState(level, streamVolume(m, login));
   const role = fixedMixRole(m, login);
   const priorities = mixPriorities(base, prefs, m.musicChannel ?? null, main, visibleChannels);
   const selected = prefs.enabled && priorities.includes(login);
@@ -122,10 +125,10 @@ export function StreamMixOverlay({
         )}
         <IconButton
           size="sm"
-          label={level.muted ? `Unmute ${login}` : `Mute ${login}`}
-          active={!level.muted}
-          icon={level.muted ? <VolumeX size={14} /> : <Volume2 size={14} />}
-          onClick={() => useViewStore.getState().toggleAudio(login)}
+          label={speaker === 'on' ? `Mute ${login}` : `Unmute ${login}`}
+          active={speaker === 'on'}
+          icon={speaker === 'on' ? <Volume2 size={14} /> : <VolumeX size={14} />}
+          onClick={() => toggleStreamAudio(login)}
         />
         <input
           type="range"

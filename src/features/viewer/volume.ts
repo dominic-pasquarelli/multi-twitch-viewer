@@ -4,10 +4,12 @@ import {
   setMasterVolume,
   setMixVolume,
   streamVolume,
+  unmutePatch,
+  UNMUTE_LEVEL,
   type VolumeModel,
 } from '@/lib/audio/volumeModel';
 import type { ViewState } from '@/lib/view/types';
-import { focusedChannels } from '@/lib/view/operations';
+import { audioLevel, focusedChannels } from '@/lib/view/operations';
 import { useChannelPrefs } from '@/state/channelPrefsStore';
 import { useSettings } from '@/state/settingsStore';
 import { useUi } from '@/state/uiStore';
@@ -17,6 +19,7 @@ import { activeMusicChannel } from '@/lib/music/music';
 import { useMusicStore } from '@/state/musicStore';
 import { useMixStore } from '@/state/mixStore';
 import { mixPriorities } from '@/lib/audio/mixPreferences';
+import { getPlaybackView } from '../music/useMusic';
 
 export const VOLUME_STEP = 0.05;
 
@@ -151,6 +154,43 @@ export function setStreamMix(login: string, volume: number): void {
   const m = model();
   if (!setFixedVolume(login, volume, m))
     useChannelPrefs.getState().applyVolume(setMixVolume(m, login, volume));
+}
+
+/**
+ * Lifts a stream you hear at 0% to an audible level (its fixed Mix role or DJ
+ * level, or its own volume). Returns false when it was not at 0%.
+ */
+export function restoreAudibleVolume(login: string): boolean {
+  const m = model();
+  if (streamVolume(m, login) !== 0) return false;
+  if (setFixedVolume(login, UNMUTE_LEVEL, m)) return true;
+  const patch = unmutePatch(m, login);
+  if (patch) useChannelPrefs.getState().applyVolume(patch);
+  return !!patch;
+}
+
+const heard = (login: string) =>
+  audioLevel(getPlaybackView(), login, useSettings.getState().duckLevel).focused;
+
+/**
+ * Every speaker button (tile, Mixer, overlay, Shift+number): hear this stream
+ * or stop hearing it. A stream you hear at 0% is silent, so the button lifts
+ * its level rather than muting it, and unmuting a stream that sits at 0% lifts
+ * it too: the button never leaves you "unmuted" with nothing to hear.
+ */
+export function toggleStreamAudio(login: string): void {
+  if (heard(login) && restoreAudibleVolume(login)) return;
+  useViewStore.getState().toggleAudio(login);
+  if (heard(login)) restoreAudibleVolume(login);
+}
+
+/** The speaker button's state: muted, heard but silent at 0%, or heard. */
+export function speakerState(
+  level: { muted: boolean; focused: boolean },
+  volume: number | null,
+): 'muted' | 'zero' | 'on' {
+  if (level.focused && volume === 0) return 'zero';
+  return level.muted ? 'muted' : 'on';
 }
 
 export function setImmersiveMix(immersive: boolean): void {

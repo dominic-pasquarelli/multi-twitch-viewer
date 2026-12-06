@@ -133,9 +133,14 @@ export function usePlaybackRecovery({
 
   useEffect(() => {
     const onIntent = (event: MessageEvent) => {
+      // Kick frames (desktop app) report only that you used their controls,
+      // so a mute or volume change made there is adopted rather than undone.
+      const kick =
+        event.origin === 'https://player.kick.com' && event.data?.type === 'mtv:player-interaction';
       if (
-        event.origin !== 'https://player.twitch.tv' ||
-        !['mtv:playback-intent', 'mtv:player-interaction'].includes(event.data?.type)
+        !kick &&
+        (event.origin !== 'https://player.twitch.tv' ||
+          !['mtv:playback-intent', 'mtv:player-interaction'].includes(event.data?.type))
       )
         return;
       const frame = [

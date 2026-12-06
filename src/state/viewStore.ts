@@ -310,7 +310,10 @@ export const useViewStore = create<ViewStore>()(
             music.setMuted(true);
             set({
               view: ops.muteAll(view),
-              mutedFrom: view.audio.active,
+              // Only the DJ was unmuted during an earlier Mute all: keep the
+              // streams you heard before it, so the next M brings them back.
+              mutedFrom:
+                !view.audio.active.length && mutedFrom !== null ? mutedFrom : view.audio.active,
               musicMutedFrom: music.muted,
             });
             return;

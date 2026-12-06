@@ -4,6 +4,7 @@ import {
   setMasterVolume,
   setMixVolume,
   streamVolume,
+  unmutePatch,
   type VolumeModel,
 } from './volumeModel';
 
@@ -90,5 +91,34 @@ describe('main stream priority (Mix + Focus)', () => {
     expect(streamVolume({ ...m, priorityMain: null }, 'small')).toBe(0.2);
     expect(setMixVolume(m, 'small', 0.25)).toEqual({ mainLevel: 0.5 });
     expect(setHeardVolume({ ...m, mainLevel: 0.5 }, 'small', 0.4)).toEqual({ master: 0.8 });
+  });
+});
+
+describe('unmuting a stream that sits at 0%', () => {
+  const base = { consistent: false, master: 0.5, volumes: {}, balance: {} };
+
+  it('lifts a per-channel or main level to the unmute level, and leaves audible ones alone', () => {
+    expect(unmutePatch({ ...base, volumes: { a: 0, b: 0.3 } }, 'a')).toEqual({
+      volumes: { a: 0.5, b: 0.3 },
+    });
+    expect(unmutePatch({ ...base, volumes: { a: 0.3 } }, 'a')).toBeNull();
+    expect(unmutePatch(base, 'a')).toBeNull(); // the player's own level
+    expect(unmutePatch({ ...base, priorityMain: 'a', mainLevel: 0 }, 'a', 0.4)).toEqual({
+      mainLevel: 0.4,
+    });
+  });
+
+  it('consistent mode raises a silent master or a zero balance, not both needlessly', () => {
+    const consistent = { ...base, consistent: true };
+    expect(unmutePatch({ ...consistent, master: 0 }, 'a')).toEqual({ master: 0.5 });
+    expect(unmutePatch({ ...consistent, balance: { a: 0 } }, 'a')).toEqual({
+      balance: { a: 1 },
+    });
+    expect(unmutePatch({ ...consistent, master: 0, balance: { a: 0, b: 0.5 } }, 'a', 0.4)).toEqual({
+      master: 0.4,
+      balance: { a: 1, b: 0.5 },
+    });
+    const raised = { ...consistent, ...unmutePatch({ ...consistent, master: 0 }, 'a') };
+    expect(streamVolume(raised, 'a')).toBe(0.5);
   });
 });

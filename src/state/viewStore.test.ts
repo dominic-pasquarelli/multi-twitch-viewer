@@ -56,6 +56,19 @@ describe('viewStore', () => {
     expect(withMusic(store().view, useMusicStore.getState()).audio.active).toEqual(['a']);
   });
 
+  it('unmuting only the DJ during Mute all keeps the muted stream selection for the next M', () => {
+    store().addChannels(['a', 'b']);
+    useMusicStore.getState().pin('dj');
+    useMusicStore.getState().setMixWithStreams(true);
+    store().toggleMuteAll();
+    store().toggleAudio('dj'); // the DJ speaker alone
+    expect(withMusic(store().view, useMusicStore.getState()).audio.active).toEqual(['dj']);
+    store().toggleMuteAll(); // mutes the DJ again…
+    expect(withMusic(store().view, useMusicStore.getState()).audio.active).toEqual([]);
+    store().toggleMuteAll(); // …and brings back what you heard before the first M
+    expect(withMusic(store().view, useMusicStore.getState()).audio.active).toEqual(['a', 'dj']);
+  });
+
   it('does not add a previously silent video when restoring a DJ-only listening selection', () => {
     store().addChannels(['a']);
     store().toggleAudio('a');

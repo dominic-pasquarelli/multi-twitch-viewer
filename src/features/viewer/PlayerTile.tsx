@@ -326,9 +326,13 @@ export const PlayerTile = memo(function PlayerTile(props: PlayerTileProps) {
     // Switching between Twitch and Kick creates the other player.
   }, [login, kick, playerFactory, reloadKey]);
 
+  // Also re-send when this stream starts or stops being the one you hear. A
+  // native mute the app keeps only as a local choice (e.g. a quiet Duck
+  // stream) leaves `muted` unchanged, so choosing to listen to that stream
+  // must still unmute its player rather than leave it silently stuck.
   useEffect(() => {
     controllerRef.current?.update({ muted });
-  }, [muted]);
+  }, [muted, audible]);
 
   useEffect(() => {
     if (volume === null && volumeScale !== 1) {

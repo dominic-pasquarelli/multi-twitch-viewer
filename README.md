@@ -93,7 +93,8 @@ channels are live, and watch several streams at once with layouts that actually 
   and counts as live in the sidebar, the Favorites view and go-live alerts, with Kick chat in the
   chat panel; it switches back the moment they go live on Twitch. Needs a free Kick app, see
   [Kick setup](#kick-setup-optional). In the desktop app Kick streams follow Solo/Duck/Mix and
-  every volume control; in a browser they're muted unless they're the one you hear (switching
+  every volume control, and muting or changing the volume with Kick's own player buttons sticks;
+  in a browser they're muted unless they're the one you hear (switching
   reloads the Kick player), because Kick's embedded player can't be controlled from a web page.
 - **Controls on each stream**: hovering a stream shows its controls (listen, volume, make main,
   chat, reload, open on Twitch, favorite, remove), plus its category and title, in a compact overlay

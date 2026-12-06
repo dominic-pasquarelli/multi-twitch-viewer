@@ -1,4 +1,4 @@
-import { fixedMixRole } from '@/lib/audio/volumeModel';
+import { fixedMixRole, streamVolume } from '@/lib/audio/volumeModel';
 import {
   ExternalLink,
   Heart,
@@ -26,7 +26,14 @@ import { IconButton } from '@/ui/Button';
 import { useLiveStatus } from '../follows/queries';
 import { KickBadge } from '../kick/KickBadge';
 import { useFollowChannel } from '../follows/useFollowChannel';
-import { currentVolume, setStreamMix, useVolumeModel, VOLUME_STEP } from './volume';
+import {
+  currentVolume,
+  setStreamMix,
+  speakerState,
+  toggleStreamAudio,
+  useVolumeModel,
+  VOLUME_STEP,
+} from './volume';
 import styles from './StreamControls.module.css';
 import { usePlaybackView, useMusicChannel } from '../music/useMusic';
 import { useMusicStore } from '@/state/musicStore';
@@ -55,6 +62,7 @@ export function StreamControls({ login, main }: { login: string; main: boolean }
   const kickLink = useChannelPrefs((s) => s.kickLinks[login]);
   const level = audioLevel(view, login, duckLevel);
   const volume = currentVolume(login, volumeModel);
+  const speaker = speakerState(level, streamVolume(volumeModel, login));
   const role = fixedMixRole(volumeModel, login);
   const status = useUi((s) => s.playerStatus[login]);
   const multi = view.layout.mode === 'multi-focus';
@@ -87,10 +95,16 @@ export function StreamControls({ login, main }: { login: string; main: boolean }
         </div>
         <IconButton
           size="sm"
-          label={level.focused ? 'Stop listening (M mutes all)' : 'Listen to this stream'}
-          active={level.focused}
-          icon={level.muted ? <VolumeX size={16} /> : <Volume2 size={16} />}
-          onClick={() => store.toggleAudio(login)}
+          label={
+            speaker === 'zero'
+              ? 'Unmute: volume is 0%'
+              : level.focused
+                ? 'Stop listening (M mutes all)'
+                : 'Listen to this stream'
+          }
+          active={speaker === 'on' && level.focused}
+          icon={speaker === 'on' ? <Volume2 size={16} /> : <VolumeX size={16} />}
+          onClick={() => toggleStreamAudio(login)}
         />
         <input
           className={styles.volume}
