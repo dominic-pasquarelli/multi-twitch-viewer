@@ -37,16 +37,16 @@ src/
 
 ### `state/`: stores
 
-| Store                   | Persisted as    | Contents                                                                                                                               |
-| ----------------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| `viewStore`             | `session`       | Current `ViewState` (last session), kept/temporary and Favorites-view flags, undo history (memory only)                                |
-| `presetsStore`          | `presets`       | Saved presets                                                                                                                          |
-| `settingsStore`         | `settings`      | Preferences (gap, audio behaviour, quality, Client ID, Kick app credentials…)                                                          |
-| `channelPrefsStore`     | `channel-prefs` | Per-channel volume, favorites, app output volume, Kick links                                                                           |
-| `mixStore`              | `mix`           | Immersive overlay, fixed priority/background levels and automatic/manual audio priority preferences                                    |
-| `musicStore`            | `music`         | DJ priority, off/auto/pinned mode, independent volume/mute and mix preference; current automatic DJ and Pause all hold are memory only |
-| `authStore`             | `auth`          | Twitch token + user                                                                                                                    |
-| `uiStore`, `toastStore` | (not saved)     | Open dialogs, fullscreen, player status, toasts                                                                                        |
+| Store                   | Persisted as    | Contents                                                                                                                                    |
+| ----------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `viewStore`             | `session`       | Current `ViewState` (last session), kept/temporary and Favorites-view flags, undo history (memory only)                                     |
+| `presetsStore`          | `presets`       | Saved presets                                                                                                                               |
+| `settingsStore`         | `settings`      | Preferences (gap, audio behaviour, quality, Client ID, Kick app credentials…)                                                               |
+| `channelPrefsStore`     | `channel-prefs` | Per-channel volume, favorites, app output volume, Kick links                                                                                |
+| `mixStore`              | `mix`           | Immersive overlay, fixed priority/background levels and automatic/manual audio priority preferences                                         |
+| `musicStore`            | `music`         | DJ priority, off/auto/pinned mode, independent volume/mute and mix preference; current/last automatic DJ and Pause all hold are memory only |
+| `authStore`             | `auth`          | Twitch token + user                                                                                                                         |
+| `uiStore`, `toastStore` | (not saved)     | Open dialogs, fullscreen, player status, toasts                                                                                             |
 
 Persisted data is re-validated on load (`sanitizeView`, `sanitizePreset`), so a corrupted or
 old entry falls back to defaults instead of crashing the app. All keys are prefixed `mtv:`.
@@ -193,6 +193,9 @@ Behaviour notes:
   state still owns presets, share links and chat following. The music level overrides video master
   and main-priority levels, then App volume applies normally. Music mute survives automatic
   switches, and Pause all freezes selection to prevent a replacement player starting unexpectedly.
+  The top-bar DJ speaker (`musicStore.setDJAudible`) mutes the DJ in place (the player stays
+  loaded) and, when music is Off, resumes the last mode: `resumeMode` (persisted) picks Automatic
+  or the last pinned DJ, and Automatic restarts on the last automatic DJ if it is still saved.
 - **Groups keep player DOM stable.** Optional groups and the selected tab are part of `ViewState`
   and validated when sessions/presets load. Grid computes separate group sections. Focus places
   one global main video ahead of the remaining labeled clusters; isolated tabs focus within their

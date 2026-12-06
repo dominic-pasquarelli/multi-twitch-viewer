@@ -1,5 +1,8 @@
 import { useChannelPrefs } from '@/state/channelPrefsStore';
-import { activeMusicChannel } from '@/lib/music/music';
+import { Volume2, VolumeX } from 'lucide-react';
+import { channelName } from '@/lib/channels/parseChannels';
+import { activeMusicChannel, resumeMusic } from '@/lib/music/music';
+import { IconButton } from '@/ui/Button';
 import { useMusicStore } from '@/state/musicStore';
 import { VOLUME_STEP } from '../viewer/volume';
 import styles from './OutputVolume.module.css';
@@ -34,36 +37,73 @@ export function OutputVolume() {
   );
 }
 
-/** The independent DJ level stays within reach while a DJ is selected. */
+/** What the DJ speaker does now, and how to say it. */
+function djSpeaker(music: ReturnType<typeof useMusicStore.getState>) {
+  const channel = activeMusicChannel(music);
+  if (!channel) {
+    const resume = resumeMusic(music, music.lastChannel);
+    if (!resume) return null;
+    const label =
+      resume.mode === 'pinned' ? `Resume DJ ${channelName(music.pinned!)}` : 'Resume Automatic DJ';
+    return { state: 'off' as const, channel: null, label };
+  }
+  const silent = music.muted || music.volume <= 0;
+  return {
+    state: silent ? ('muted' as const) : ('on' as const),
+    channel,
+    label: silent ? `Unmute DJ ${channelName(channel)}` : `Mute DJ ${channelName(channel)}`,
+  };
+}
+
+/**
+ * The independent DJ level and mute, always within reach once you have saved
+ * DJs. Muting keeps the DJ loaded but silent; unmuting (or pressing it while
+ * music is Off) picks up the way music last played: Automatic, or your DJ.
+ */
 export function DJVolume() {
-  const channel = useMusicStore(activeMusicChannel);
-  const volume = useMusicStore((s) => s.volume);
-  const setVolume = useMusicStore((s) => s.setVolume);
-  if (!channel) return null;
+  const music = useMusicStore();
+  const speaker = djSpeaker(music);
+  if (!speaker) return null;
+  const { volume, setVolume, setDJAudible } = music;
   const pct = Math.round(volume * 100);
+  const name = speaker.channel ? channelName(speaker.channel) : 'off';
   return (
-    <label
+    <div
       className={`${styles.output} ${styles.dj}`}
-      data-channel={channel}
-      title={`DJ volume: ${pct}% · ${channel}. App volume and per-DJ trim still apply (scroll to adjust).`}
+      data-channel={speaker.channel ?? undefined}
+      data-state={speaker.state}
+      data-testid="dj-control"
     >
-      <span className={styles.djLabel} aria-hidden="true">
-        DJ
-      </span>
-      <input
-        type="range"
-        min={0}
-        max={100}
-        value={pct}
-        onChange={(e) => setVolume(Number(e.target.value) / 100)}
-        onWheel={(e) => {
-          if (e.deltaY) setVolume(volume + (e.deltaY < 0 ? VOLUME_STEP : -VOLUME_STEP));
-        }}
-        aria-label="DJ volume"
-        aria-valuetext={`${pct}%`}
-        data-testid="dj-volume"
+      <IconButton
+        size="sm"
+        label={speaker.label}
+        active={speaker.state === 'on'}
+        icon={speaker.state === 'on' ? <Volume2 size={15} /> : <VolumeX size={15} />}
+        onClick={() => setDJAudible(speaker.state !== 'on')}
+        data-testid="dj-mute"
       />
-      <span className={styles.percent}>{pct}%</span>
-    </label>
+      <label
+        className={styles.output}
+        title={`DJ volume: ${pct}% · ${name}. App volume and per-DJ trim still apply (scroll to adjust).`}
+      >
+        <span className={styles.djLabel} aria-hidden="true">
+          DJ
+        </span>
+        <input
+          type="range"
+          min={0}
+          max={100}
+          value={pct}
+          onChange={(e) => setVolume(Number(e.target.value) / 100)}
+          onWheel={(e) => {
+            if (e.deltaY) setVolume(volume + (e.deltaY < 0 ? VOLUME_STEP : -VOLUME_STEP));
+          }}
+          aria-label="DJ volume"
+          aria-valuetext={`${pct}%${speaker.state === 'on' ? '' : ` (${speaker.state === 'off' ? 'music off' : 'muted'})`}`}
+          data-testid="dj-volume"
+        />
+        <span className={styles.percent}>{pct}%</span>
+      </label>
+    </div>
   );
 }

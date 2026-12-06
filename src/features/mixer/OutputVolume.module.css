@@ -23,6 +23,14 @@
 .dj .percent {
   display: inline;
 }
+.dj .output {
+  padding: 0;
+}
+/* Muted or off: the level stays adjustable but reads as not playing. */
+.dj[data-state='muted'] input,
+.dj[data-state='off'] input {
+  opacity: 0.55;
+}
 /* Narrow windows: the slider stays, the readout moves into its tooltip. */
 @media (max-width: 1700px) {
   .output input {

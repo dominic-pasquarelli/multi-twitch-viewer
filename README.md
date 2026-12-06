@@ -43,9 +43,12 @@ channels are live, and watch several streams at once with layouts that actually 
   By default you hear only music; choose **DJ + stream audio** to hear your watched streams
   alongside it. The music tile remains visible and reuses an already-watched DJ's player.
   `M` mutes everything, including after an automatic DJ switch; App volume scales music too.
-  While a DJ is selected, a **DJ volume** slider and percentage appear beside App volume in the
-  top bar. Drag, use the arrow keys, or scroll over it to adjust the shared DJ level without opening
-  a menu. It stays available at 0% and while muted/paused; adjusting it preserves mute/pause intent.
+  Once you have saved DJs, a **DJ speaker** and **DJ volume** slider sit beside App volume in the
+  top bar, separate from stream audio. The speaker mutes the DJ without unloading it, so unmuting
+  is instant; while music is **Off** it resumes the way music last played (**Automatic**, or the
+  DJ you last picked). Drag, use the arrow keys, or scroll over the slider to adjust the shared DJ
+  level without opening a menu. It stays available at 0% and while muted/paused; adjusting it
+  preserves mute/pause intent.
   With two or more saved DJs, the **Live DJs** strip lets you switch between live choices: click
   another DJ to select their music while keeping your main streamer, then click the selected DJ
   again to make them the main video. Your saved order and stream audio stay unchanged;
