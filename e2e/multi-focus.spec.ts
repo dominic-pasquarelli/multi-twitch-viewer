@@ -162,3 +162,30 @@ test('the focused streams scale up and down together and keep their size after a
     'true',
   );
 });
+
+test('pressing Focus in multi focus hears only the big stream you last hovered, in Solo', async ({
+  page,
+}) => {
+  const focused = channels.slice(0, 3);
+  await page.goto(`/#/${channels.join('/')}?layout=multi-focus&focus=${focused.join(',')}`);
+  for (const c of focused) await expect(player(page, c)).toHaveAttribute('data-muted', 'false');
+  await expect(page.getByRole('button', { name: 'Mix', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+
+  const focus = page.getByRole('button', { name: /^Focus:/ });
+  await tile(page, focused[2]!).hover();
+  await focus.click();
+  await expect(focus).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Solo', exact: true })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(tile(page, focused[2]!)).toHaveAttribute('data-main', 'true');
+  await expect(player(page, focused[2]!)).toHaveAttribute('data-muted', 'false');
+  for (const c of channels.filter((c) => c !== focused[2])) {
+    await expect(tile(page, c)).toHaveAttribute('data-main', 'false');
+    await expect(player(page, c)).toHaveAttribute('data-muted', 'true');
+  }
+});

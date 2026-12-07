@@ -93,7 +93,7 @@ export function TopBar() {
         <button
           className={styles.seg}
           aria-pressed={mode === 'focus'}
-          onClick={() => store.setLayoutMode('focus')}
+          onClick={() => store.setLayoutMode('focus', { preferred: useUi.getState().selected })}
           title="Focus: one big stream, the rest around it (L)"
         >
           <Presentation size={15} /> <span className={styles.segLabel}>Focus</span>

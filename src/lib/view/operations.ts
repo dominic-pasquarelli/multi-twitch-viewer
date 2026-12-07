@@ -140,6 +140,33 @@ export function setFocusedChannels(view: ViewState, channels: string[]): ViewSta
   };
 }
 
+export interface LeaveMultiFocusOptions {
+  /** The big stream to keep (e.g. the one last hovered); else the first. */
+  preferred?: string | null;
+  /** The streams on screen (an isolated group shows only its own). */
+  visible?: string[];
+  /** Hear the new main stream (the "Hear the main stream" setting). */
+  hearMain?: boolean;
+}
+
+/**
+ * Multi focus → Focus. Multi focus mixes its big streams; Focus has one, so
+ * one of them becomes the main stream and audio goes back to Solo on it. With
+ * `hearMain` off the first stream you heard stays on. Silence stays silent.
+ */
+export function leaveMultiFocus(
+  view: ViewState,
+  { preferred = null, visible = view.channels, hearMain = true }: LeaveMultiFocusOptions = {},
+): ViewState {
+  const focused = focusedChannels(view, visible);
+  const main =
+    preferred && focused.includes(preferred)
+      ? preferred
+      : (focused[0] ?? mainChannel(view, visible));
+  const next = setAudioMode({ ...view, layout: { ...view.layout, mode: 'focus', main } }, 'solo');
+  return hearMain && main && next.audio.active.length ? focusAudio(next, main) : next;
+}
+
 export function toggleFocusedChannel(view: ViewState, login: string): ViewState {
   if (!view.channels.includes(login)) return view;
   const focused = focusedChannels(view);

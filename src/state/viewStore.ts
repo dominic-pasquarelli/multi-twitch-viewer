@@ -59,7 +59,11 @@ interface ViewStore {
   loadView(view: ViewState, restore?: () => void): void;
   undo(): boolean;
 
-  setLayoutMode(mode: LayoutMode): void;
+  /**
+   * Leaving Multi focus for Focus keeps `preferred` (the big stream you last
+   * hovered, when it is one) as the main stream and hears it in Solo.
+   */
+  setLayoutMode(mode: LayoutMode, options?: { preferred?: string | null }): void;
   setMain(login: string, options?: { preserveAudio?: boolean }): void;
   setFocusedChannels(logins: string[]): void;
   toggleFocusedChannel(login: string): void;
@@ -227,7 +231,25 @@ export const useViewStore = create<ViewStore>()(
           return true;
         },
 
-        setLayoutMode: (mode) =>
+        setLayoutMode: (mode, options) => {
+          const { view: before, mutedFrom } = get();
+          if (mode === 'focus' && before.layout.mode === 'multi-focus') {
+            const leave: ops.LeaveMultiFocusOptions = {
+              preferred: options?.preferred ?? null,
+              visible: groups.displayedChannels(before),
+              hearMain: useSettings.getState().audioFollowsMain,
+            };
+            apply((v) => ops.leaveMultiFocus(v, leave));
+            // Muted: the next M brings back that one stream in Solo, not the old mix.
+            if (mutedFrom?.length && !get().view.audio.active.length)
+              set({
+                mutedFrom: ops.leaveMultiFocus(
+                  { ...before, audio: { ...before.audio, active: mutedFrom } },
+                  leave,
+                ).audio.active,
+              });
+            return;
+          }
           apply((v) => {
             const next = ops.setLayoutMode(v, mode);
             if (mode === 'multi-focus') {
@@ -246,7 +268,8 @@ export const useViewStore = create<ViewStore>()(
               useSettings.getState().audioFollowsMain
               ? ops.focusAudio(next, main)
               : next;
-          }),
+          });
+        },
         setFocusedChannels: (logins) => apply((v) => ops.setFocusedChannels(v, logins)),
         toggleFocusedChannel: (login) =>
           apply((v) => ops.toggleFocusedChannel(watchMusic(v, [login]), login)),
