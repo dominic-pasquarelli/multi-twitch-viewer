@@ -3,6 +3,8 @@ import {
   addChannels,
   emptyView,
   focusedChannels,
+  leaveMultiFocus,
+  muteAll,
   removeChannel,
   replaceChannel,
   setFocusedChannels,
@@ -94,5 +96,41 @@ describe('multi focus size', () => {
       expect(
         sanitizeView({ ...view, layout: { ...view.layout, multiScale } })?.layout,
       ).not.toHaveProperty('multiScale');
+  });
+});
+
+describe('leaving multi focus for focus', () => {
+  // a is the old main; b, c are the big streams you are mixing.
+  const multi = () =>
+    setFocusedChannels({ ...base(), layout: { ...base().layout, main: 'a' } }, ['b', 'c']);
+
+  it('makes the big stream you last hovered the main one and hears only it, in Solo', () => {
+    const v = leaveMultiFocus(multi(), { preferred: 'c' });
+    expect(v.layout.mode).toBe('focus');
+    expect(v.layout.main).toBe('c');
+    expect(v.audio).toEqual({ mode: 'solo', active: ['c'] });
+    expect(v.layout.focused).toEqual(['b', 'c']); // for coming back to Multi focus
+  });
+
+  it('falls back to the first big stream when you last hovered none of them', () => {
+    for (const preferred of [null, 'd', 'gone']) {
+      const v = leaveMultiFocus(multi(), { preferred });
+      expect(v.layout.main).toBe('b');
+      expect(v.audio).toEqual({ mode: 'solo', active: ['b'] });
+    }
+  });
+
+  it('only picks a big stream that is on screen', () => {
+    expect(leaveMultiFocus(multi(), { preferred: 'b', visible: ['c', 'd'] }).layout.main).toBe('c');
+  });
+
+  it('stays silent when muted, and keeps the first stream you heard without "Hear the main stream"', () => {
+    expect(leaveMultiFocus(muteAll(multi()), { preferred: 'c' }).audio).toEqual({
+      mode: 'solo',
+      active: [],
+    });
+    const v = leaveMultiFocus(multi(), { preferred: 'c', hearMain: false });
+    expect(v.layout.main).toBe('c');
+    expect(v.audio).toEqual({ mode: 'solo', active: ['b'] });
   });
 });

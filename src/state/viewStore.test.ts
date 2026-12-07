@@ -179,6 +179,38 @@ describe('viewStore', () => {
     expect(store().view.audio.active).toEqual(['a']);
   });
 
+  it('leaving multi focus for focus hears only the big stream you last hovered, in Solo', () => {
+    store().addChannels(['a', 'b', 'c', 'd']);
+    store().setLayoutMode('multi-focus');
+    store().toggleFocusedChannel('c');
+    expect(store().view.audio).toEqual({ mode: 'mix', active: ['a', 'b', 'c'] });
+    store().setLayoutMode('focus', { preferred: 'b' });
+    expect(store().view.layout.main).toBe('b');
+    expect(store().view.audio).toEqual({ mode: 'solo', active: ['b'] });
+    expect(store().view.chat.channel).toBe('b');
+    // Back to Multi focus brings the same big streams back as a mix.
+    store().setLayoutMode('multi-focus');
+    expect(store().view.layout.focused).toEqual(['a', 'b', 'c']);
+    expect(store().view.audio).toEqual({ mode: 'mix', active: ['a', 'b', 'c'] });
+  });
+
+  it('leaving multi focus while muted stays silent, and M brings back only the main stream', () => {
+    store().addChannels(['a', 'b', 'c']);
+    store().setLayoutMode('multi-focus');
+    store().toggleMuteAll();
+    store().setLayoutMode('focus', { preferred: 'b' });
+    expect(store().view.audio).toEqual({ mode: 'solo', active: [] });
+    store().toggleMuteAll();
+    expect(store().view.audio).toEqual({ mode: 'solo', active: ['b'] });
+  });
+
+  it('leaving multi focus for grid keeps the mix', () => {
+    store().addChannels(['a', 'b', 'c']);
+    store().setLayoutMode('multi-focus');
+    store().setLayoutMode('grid');
+    expect(store().view.audio).toEqual({ mode: 'mix', active: ['a', 'b'] });
+  });
+
   it('undoes a removal', () => {
     store().addChannels(['a', 'b']);
     store().removeChannel('a');

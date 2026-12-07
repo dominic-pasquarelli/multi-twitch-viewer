@@ -181,7 +181,10 @@ Behaviour notes:
   equal primary rectangles and lays out the remaining labeled group grids separately. Optional
   `layout.multiScale` (0–1, absent = automatic balance) sizes them together: 0 makes them as
   large as the other streams, 1 as large as fits with the others still shown; the focused
-  streams always share one size and never get smaller than the others. Players
+  streams always share one size and never get smaller than the others. Choosing Focus from
+  Multi focus (`leaveMultiFocus`) makes the big stream you last hovered (else the first) the
+  main stream and returns audio to Solo on it; muted stays muted and M brings back only that
+  stream. Players
   stay in the same DOM order. The same visible selection controls primary quality and recovery
   protection. Changing the focus selection starts Mix with only those channels; silence is preserved.
   Volume sliders reuse per-channel/balance preferences; single-main volume priority applies only
